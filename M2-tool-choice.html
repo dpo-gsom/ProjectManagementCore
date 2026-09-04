@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Excel или автоматизированная система — Проектное управление</title>
+
+  <!-- Шрифты: Inter + Playfair Display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+
+  <!-- Общая дизайн-система -->
+  <link rel="stylesheet" href="styles.css">
+
+  <style>
+    /* Все экраны одной высоты — iframe не «прыгает» */
+    .screen { min-height: 840px; display: flex; flex-direction: column; }
+    .screen__body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+
+    /* ─── Шкала с бегунком ────────────────────────────────── */
+    .scale { margin-bottom: 22px; }
+
+    .scale__labels {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 9px;
+    }
+
+    .scale__pole {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      line-height: 1.4;
+    }
+
+    .scale__pole--left  { color: var(--dark); }
+    .scale__pole--right { color: var(--red); text-align: right; }
+
+    .scale__track {
+      position: relative;
+      height: 8px;
+      background: linear-gradient(90deg, var(--dark) 0%, #7C8B92 50%, var(--red) 100%);
+      border-radius: 4px;
+    }
+
+    /* Серая нейтральная зона поверх градиента */
+    .scale__neutral {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      background: #C9CFD3;
+      border-left: 1px solid rgba(255,255,255,0.55);
+      border-right: 1px solid rgba(255,255,255,0.55);
+    }
+
+    .scale__zero {
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      width: 1px;
+      height: 16px;
+      background: rgba(0, 59, 72, 0.35);
+    }
+
+    .scale__knob {
+      position: absolute;
+      top: 50%;
+      width: 20px;
+      height: 20px;
+      margin: -10px 0 0 -10px;
+      border-radius: 50%;
+      background: var(--white);
+      border: 3px solid var(--dark);
+      box-shadow: 0 2px 8px rgba(0, 59, 72, 0.28);
+      transition: left 0.65s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.65s;
+    }
+
+    .scale__knob--right { border-color: var(--red); }
+
+    .scale__meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 9px;
+      font-size: 11px;
+      color: var(--slate);
+    }
+
+    .scale__zone {
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-size: 10px;
+      opacity: 0.75;
+    }
+
+    .scale__score {
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--dark);
+    }
+
+    /* ─── Вопрос ──────────────────────────────────────────── */
+    .qbadge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--red);
+      margin-bottom: 6px;
+    }
+
+    .qopts { display: flex; flex-direction: column; gap: 9px; margin-top: 14px; }
+
+    .qopt { padding: 13px 16px; font-size: 14px; line-height: 1.5; color: var(--slate); }
+    .qopt.card--selected { color: var(--dark); font-weight: 600; }
+
+    /* ─── Результат ───────────────────────────────────────── */
+    .rec-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--slate);
+      opacity: 0.8;
+    }
+
+    .rec-title {
+      font-family: var(--font-display);
+      font-size: clamp(24px, 5vw, 34px);
+      font-weight: 900;
+      line-height: 1.15;
+      margin: 4px 0 10px;
+    }
+
+    .rec-title--left  { color: var(--dark); }
+    .rec-title--right { color: var(--red); }
+
+    .rec-text { font-size: 13.5px; line-height: 1.7; color: var(--slate); }
+
+    .tools { margin-top: 10px; }
+
+    .tool-row {
+      display: flex;
+      gap: 10px;
+      padding: 7px 0;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--slate);
+    }
+
+    .tool-row b { flex: 0 0 96px; color: var(--dark); font-weight: 700; }
+
+    /* Разбор по критериям */
+    .crits { margin-top: 4px; }
+
+    .crit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--slate);
+    }
+
+    .crit-row:last-child { border-bottom: none; }
+
+    .crit-chip {
+      flex: 0 0 auto;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 2px 9px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+
+    .crit-chip--left    { background: #E2EBEE; color: #084F5C; }
+    .crit-chip--right   { background: var(--red-bg); color: #9E1128; }
+    .crit-chip--neutral { background: var(--sand); color: var(--slate); }
+
+    @media (max-width: 440px) {
+      .screen { min-height: 1010px; }
+      .tool-row { flex-direction: column; gap: 2px; }
+      .tool-row b { flex: none; }
+      .crit-row { flex-direction: column; align-items: flex-start; gap: 3px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   ДАННЫЕ
+
+   w — вес варианта. Минус тянет к Excel, плюс — к автомату.
+   Сумма всех минусов: −16. Сумма всех плюсов: +19.
+   crit — группа критерия для разбора на финальном экране.
+   ═══════════════════════════════════════════════════════════ */
+
+var MIN_SCORE = -16;
+var MAX_SCORE = 19;
+var NEUTRAL   = 3;    /* нейтральная зона: от −3 до +3 */
+
+var CRITS = {
+  team:   'Размер и специфика команды',
+  type:   'Тип проекта',
+  load:   'Отчётность и управленческая нагрузка',
+  integr: 'Интеграция',
+  cost:   'Стоимость и развёртывание',
+  tech:   'Техническая зрелость'
+};
+
+var QUESTIONS = [
+  { crit: 'team',
+    q: 'Сколько человек одновременно работают с планом проекта?',
+    opts: [
+      { t: '1–5 человек',   w: -2 },
+      { t: '6–20 человек',  w:  0 },
+      { t: '21 и больше',   w:  2 }
+    ] },
+
+  { crit: 'type',
+    q: 'Насколько важны зависимости между задачами и критический путь?',
+    opts: [
+      { t: 'Задачи в основном независимы',                w: -1 },
+      { t: '2–3 ключевые связки, остальное параллельно',  w:  0 },
+      { t: 'Критический путь принципиально важен',        w:  2 }
+    ] },
+
+  { crit: 'type',
+    q: 'Проект разовый или из потока похожих?',
+    opts: [
+      { t: 'Разовый уникальный',      w: -1 },
+      { t: 'Периодически повторяется', w:  0 },
+      { t: 'Поток типовых проектов',   w:  2 }
+    ] },
+
+  { crit: 'type',
+    q: 'Какая продолжительность проекта?',
+    opts: [
+      { t: 'До 2 месяцев',    w: -1 },
+      { t: '2–6 месяцев',     w:  0 },
+      { t: 'Более 6 месяцев', w:  1 }
+    ] },
+
+  { crit: 'load',
+    q: 'Как часто вы готовите формальные отчёты руководству или заказчику?',
+    opts: [
+      { t: 'Редко или неформально',         w: -1 },
+      { t: 'Раз в неделю-месяц',            w:  0 },
+      { t: 'Регулярно по стандартной форме', w:  1 }
+    ] },
+
+  { crit: 'team',
+    q: 'Где физически находится команда?',
+    opts: [
+      { t: 'Все в одном офисе',                    w: -1 },
+      { t: 'Гибрид',                               w:  0 },
+      { t: 'Распределённая, разные часовые пояса', w:  1 }
+    ] },
+
+  { crit: 'load',
+    q: 'Сколько времени руководитель тратит на управленческую рутину — напоминания, статусы, координацию?',
+    opts: [
+      { t: 'Справляюсь без автоматизации',                    w: -1 },
+      { t: 'Терпимо, но нагрузка есть',                       w:  0 },
+      { t: 'Перегружен рутиной, время уходит на координацию', w:  2 }
+    ] },
+
+  { crit: 'integr',
+    q: 'Нужна ли интеграция с CRM, почтой, мессенджерами, бухгалтерией?',
+    opts: [
+      { t: 'Не нужна, ручной экспорт приемлем',             w: -2 },
+      { t: 'Желательна, но не критична',                    w:  0 },
+      { t: 'Обязательна — дублирование данных недопустимо', w:  2 }
+    ] },
+
+  { crit: 'cost',
+    q: 'Насколько компания готова к внедрению нового ПО — бюджет, время, поддержка ИТ?',
+    opts: [
+      { t: 'Не готовы: нет бюджета, ИБ жёсткая, ИТ загружены', w: -2 },
+      { t: 'В принципе готовы, но сложно и небыстро',          w:  0 },
+      { t: 'Готовы полностью и оперативно',                    w:  2 }
+    ] },
+
+  { crit: 'tech',
+    q: 'Есть ли у команды лицензии на управленческое ПО и навыки работы в нём?',
+    opts: [
+      { t: 'Ни лицензий, ни навыков нет',                       w: -4 },
+      { t: 'Что-то есть частично или у отдельных людей',         w:  0 },
+      { t: 'Всё установлено, команда обучена и активно использует', w: 4 }
+    ] }
+];
+
+/* ─── Тексты финала ─────────────────────────────────────── */
+
+var TEXT_EXCEL =
+  'Для вашего профиля ближе простой инструмент. Excel закрывает вашу потребность без затрат и без обучения — ' +
+  'запускается сразу, знаком всем, не требует лицензий и внедрения.<br><br>' +
+  'Что важно держать в голове: как только команда вырастет, зависимости усложнятся или отчётность станет регулярной, ' +
+  'Excel быстро упрётся в потолок и придётся мигрировать. Для сегодняшнего масштаба это некритично.';
+
+var TEXT_AUTO =
+  'Ваш профиль указывает на автоматизированное решение. Внутри этой группы конкретный выбор зависит от специфики:';
+
+var TOOLS = [
+  { name: 'MS Project',
+    when: 'если критически важны зависимости задач, критический путь и диаграмма Гантта.' },
+  { name: 'Bitrix24',
+    when: 'если нужно объединить задачи, CRM, коммуникации и документы в одной системе.' },
+  { name: 'Другие системы',
+    when: 'если в компании уже что-то развёрнуто и поддерживается ИТ — начинайте с этого: миграция дешевле нового внедрения. Если ставить с нуля, выбирайте по тому, что реально получится закупить и поддерживать.' }
+];
+
+var TEXT_AUTO_WARN =
+  'Автомат оправдан, только если команда готова его освоить. Иначе даже мощная система превращается в дорогой Excel — ' +
+  'с той же дисциплиной ведения, что и без неё.';
+
+var TEXT_BORDER =
+  'Ваш результат в нейтральной зоне: аргументы за оба варианта примерно равны. В такой ситуации решает не инструмент, ' +
+  'а готовность команды. Начните с простого и переходите к автомату тогда, когда упрётесь в конкретное ограничение, ' +
+  'а не заранее.';
+
+/* ═══════════════════════════════════════════════════════════
+   СОСТОЯНИЕ
+   ═══════════════════════════════════════════════════════════ */
+
+var state = {
+  screen: 'q',                 /* 'q' | 'result' */
+  i: 0,                        /* индекс текущего вопроса */
+  answers: new Array(QUESTIONS.length)   /* индекс выбранного варианта или undefined */
+};
+
+/* ═══════════════════════════════════════════════════════════
+   РАСЧЁТЫ
+   ═══════════════════════════════════════════════════════════ */
+
+/* Сумма весов по первым n вопросам — бегунок показывает только пройденное */
+function scoreUpTo(n) {
+  var s = 0;
+  for (var k = 0; k < n; k++) {
+    var a = state.answers[k];
+    if (a !== undefined && a !== null) s += QUESTIONS[k].opts[a].w;
+  }
+  return s;
+}
+
+function totalScore() { return scoreUpTo(QUESTIONS.length); }
+
+/* Что показывает бегунок на экране вопроса: пройденное плюс
+   вес уже выбранного, но ещё не подтверждённого варианта. */
+function previewScore() {
+  var a = state.answers[state.i];
+  var s = scoreUpTo(state.i);
+  if (a !== undefined && a !== null) s += QUESTIONS[state.i].opts[a].w;
+  return s;
+}
+
+function zoneLabel(score) {
+  if (score >= -NEUTRAL && score <= NEUTRAL) return 'Нейтральная зона';
+  return score < 0 ? 'Смещение к Excel' : 'Смещение к автомату';
+}
+
+/* Ноль всегда в центре: половины шкалы масштабируются независимо */
+function pct(score) {
+  if (score < 0) return 50 + (score / Math.abs(MIN_SCORE)) * 50;
+  return 50 + (score / MAX_SCORE) * 50;
+}
+
+function allAnswered() {
+  for (var k = 0; k < QUESTIONS.length; k++) {
+    if (state.answers[k] === undefined || state.answers[k] === null) return false;
+  }
+  return true;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   РЕНДЕР
+   ═══════════════════════════════════════════════════════════ */
+
+function render() {
+  var app = document.getElementById('app');
+  app.innerHTML = (state.screen === 'q') ? renderQuestion() : renderResult();
+  if (state.screen === 'q') updateNav();
+  window.scrollTo(0, 0);
+  notifyHeight();
+}
+
+/* ─── Шкала ─────────────────────────────────────────────── */
+function renderScale(score, showScore) {
+  var left  = pct(-NEUTRAL);
+  var right = pct(NEUTRAL);
+  return '<div class="scale">'
+    + '<div class="scale__labels">'
+      + '<span class="scale__pole scale__pole--left">← Excel</span>'
+      + '<span class="scale__pole scale__pole--right">Автоматизированная система →</span>'
+    + '</div>'
+    + '<div class="scale__track">'
+      + '<div class="scale__neutral" style="left:' + left + '%;width:' + (right - left) + '%"></div>'
+      + '<div class="scale__zero"></div>'
+      + '<div id="knob" class="scale__knob' + (score > 0 ? ' scale__knob--right' : '') + '" style="left:' + pct(score) + '%"></div>'
+    + '</div>'
+    + '<div class="scale__meta">'
+      + '<span id="zone" class="scale__zone">' + zoneLabel(score) + '</span>'
+      + (showScore ? '<span class="scale__score">' + (score > 0 ? '+' : '') + score + '</span>' : '<span></span>')
+    + '</div>'
+    + '</div>';
+}
+
+/* ─── Экран вопроса ─────────────────────────────────────── */
+/* Собирается из блоков: шкала живёт постоянно, меняются только
+   прогресс, сам вопрос и состояние кнопок. Полная перерисовка
+   экрана — лишь на старте, рестарте и переходе к результату.   */
+function renderQuestion() {
+  return '<div class="page-wrap--compact screen anim-fade-up">'
+    + '<div class="screen__body">'
+      + '<div id="scalebox">' + renderScale(previewScore(), false) + '</div>'
+      + '<div id="progressbox">' + progressHtml() + '</div>'
+      + '<div id="qbox" class="mt-sm">' + questionHtml() + '</div>'
+    + '</div>'
+    + '<div class="nav-bar">'
+      + '<button id="back-btn" class="btn btn--secondary" onclick="prevQ()">← Назад</button>'
+      + '<button id="next-btn" class="btn btn--primary" onclick="advance()">Далее →</button>'
+    + '</div>'
+    + '</div>';
+}
+
+function progressHtml() {
+  return '<div class="progress">'
+    + '<div class="progress__meta">'
+      + '<span class="progress__label">Вопрос</span>'
+      + '<span class="progress__fraction">' + (state.i + 1) + '<em> из ' + QUESTIONS.length + '</em></span>'
+    + '</div>'
+    + '<div class="progress__track">'
+      + '<div class="progress__fill" style="width:' + ((state.i + 1) / QUESTIONS.length * 100) + '%"></div>'
+    + '</div>'
+    + '</div>';
+}
+
+function questionHtml() {
+  var n = QUESTIONS[state.i];
+  var chosen = state.answers[state.i];
+
+  var opts = n.opts.map(function(o, idx) {
+    var cls = 'card card--interactive qopt' + (idx === chosen ? ' card--selected' : '');
+    return '<div class="' + cls + '" data-opt="' + idx + '" onclick="pick(' + idx + ')">' + o.t + '</div>';
+  }).join('');
+
+  return '<div class="anim-fade-up">'
+    + '<div class="qbadge">' + CRITS[n.crit] + '</div>'
+    + '<p class="question-text">' + n.q + '</p>'
+    + '<div class="qopts">' + opts + '</div>'
+    + '</div>';
+}
+
+/* ─── Экран результата ──────────────────────────────────── */
+function renderResult() {
+  var score = totalScore();
+  var toAuto = (score > 0);
+  var inZone = (score >= -NEUTRAL && score <= NEUTRAL);
+
+  var body;
+  if (toAuto) {
+    var rows = TOOLS.map(function(t) {
+      return '<div class="tool-row"><b>' + t.name + '</b><span>' + t.when + '</span></div>';
+    }).join('');
+    body = '<p class="rec-text">' + TEXT_AUTO + '</p>'
+         + '<div class="tools">' + rows + '</div>'
+         + '<div class="feedback feedback--warning mt-sm">' + TEXT_AUTO_WARN + '</div>';
+  } else {
+    body = '<p class="rec-text">' + TEXT_EXCEL + '</p>';
+  }
+
+  return '<div class="page-wrap--compact screen anim-fade-up">'
+    + '<div class="screen__body">'
+
+      + renderScale(score, true)
+
+      + '<div class="rec-label">Рекомендация</div>'
+      + '<h2 class="rec-title ' + (toAuto ? 'rec-title--right' : 'rec-title--left') + '">'
+        + (toAuto ? 'Автоматизированная система' : 'Excel')
+      + '</h2>'
+
+      + body
+
+      + (inZone ? '<div class="feedback feedback--info mt-sm">'
+          + '<div class="feedback__head">Пограничный случай</div>' + TEXT_BORDER + '</div>' : '')
+
+      + '<div class="mt-md">'
+        + '<div class="rec-label">Что повлияло на результат</div>'
+        + '<div class="crits mt-xs">' + renderCrits() + '</div>'
+      + '</div>'
+
+    + '</div>'
+
+    + '<button class="btn btn--secondary btn--full mt-md" onclick="restart()">↺&nbsp; Пройти заново</button>'
+    + '</div>';
+}
+
+/* Разбор по критериям — сильнее всего повлиявшие сверху */
+function renderCrits() {
+  var sums = {};
+  var order = [];
+  for (var k = 0; k < QUESTIONS.length; k++) {
+    var c = QUESTIONS[k].crit;
+    if (sums[c] === undefined) { sums[c] = 0; order.push(c); }
+    var a = state.answers[k];
+    if (a !== undefined && a !== null) sums[c] += QUESTIONS[k].opts[a].w;
+  }
+
+  order.sort(function(a, b) { return Math.abs(sums[b]) - Math.abs(sums[a]); });
+
+  return order.map(function(c) {
+    var v = sums[c];
+    var cls = v > 0 ? 'right' : (v < 0 ? 'left' : 'neutral');
+    var txt = v > 0 ? '+' + v + ' · к автомату'
+            : (v < 0 ? v + ' · к Excel' : '0 · нейтрально');
+    return '<div class="crit-row">'
+      + '<span>' + CRITS[c] + '</span>'
+      + '<span class="crit-chip crit-chip--' + cls + '">' + txt + '</span>'
+      + '</div>';
+  }).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ЛОГИКА
+   ═══════════════════════════════════════════════════════════ */
+
+/* Выбор варианта. Точечное обновление вместо render():
+   иначе экран моргает и заново проигрывает анимацию появления. */
+function pick(idx) {
+  state.answers[state.i] = idx;
+
+  var cards = document.querySelectorAll('#qbox [data-opt]');
+  for (var k = 0; k < cards.length; k++) {
+    var sel = (Number(cards[k].getAttribute('data-opt')) === idx);
+    cards[k].className = 'card card--interactive qopt' + (sel ? ' card--selected' : '');
+  }
+
+  updateScale(previewScore());   /* бегунок едет сразу, не дожидаясь «Далее» */
+  updateNav();
+  notifyHeight();
+}
+
+/* Обновление шкалы без перерисовки — бегунок доезжает по CSS-переходу */
+function updateScale(score) {
+  var knob = document.getElementById('knob');
+  if (!knob) return;
+  knob.style.left = pct(score) + '%';
+  knob.className = 'scale__knob' + (score > 0 ? ' scale__knob--right' : '');
+  var z = document.getElementById('zone');
+  if (z) z.textContent = zoneLabel(score);
+}
+
+function updateNav() {
+  var chosen = state.answers[state.i];
+  var done = (chosen !== undefined && chosen !== null);
+  var last = (state.i === QUESTIONS.length - 1);
+
+  var back = document.getElementById('back-btn');
+  var next = document.getElementById('next-btn');
+  if (back) back.disabled = (state.i === 0);
+  if (next) {
+    next.textContent = last ? 'Показать результат' : 'Далее →';
+    next.disabled = !done;
+  }
+}
+
+/* Смена вопроса: шкала остаётся на месте, меняются прогресс и вопрос */
+function refreshQuestion() {
+  document.getElementById('progressbox').innerHTML = progressHtml();
+  document.getElementById('qbox').innerHTML = questionHtml();
+  updateNav();
+  updateScale(previewScore());
+  window.scrollTo(0, 0);
+  notifyHeight();
+}
+
+function advance() {
+  if (state.i === QUESTIONS.length - 1) { showResult(); return; }
+  state.i = state.i + 1;
+  refreshQuestion();
+}
+
+function prevQ() {
+  if (state.i === 0) return;
+  state.i = state.i - 1;
+  refreshQuestion();
+}
+
+function showResult() {
+  if (!allAnswered()) return;
+  state.screen = 'result';
+  render();
+}
+
+function restart() {
+  state = { screen: 'q', i: 0, answers: new Array(QUESTIONS.length) };
+  render();
+}
+
+/* ─── Старт ─────────────────────────────────────────────── */
+render();
+</script>
+
+</body>
+</html>
