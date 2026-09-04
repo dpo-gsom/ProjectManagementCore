@@ -15,11 +15,11 @@
 
   <style>
     /* Все экраны одной высоты — iframe не «прыгает» */
-    .screen { min-height: 840px; display: flex; flex-direction: column; }
+    .screen { min-height: 845px; display: flex; flex-direction: column; }
     .screen__body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
 
     /* ─── Шкала с бегунком ────────────────────────────────── */
-    .scale { margin-bottom: 22px; }
+    .scale { margin-top: 24px; }
 
     .scale__labels {
       display: flex;
@@ -79,7 +79,8 @@
       transition: left 0.65s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.65s;
     }
 
-    .scale__knob--right { border-color: var(--red); }
+    .scale__knob--right   { border-color: var(--red);  }
+    .scale__knob--neutral { border-color: #7C8B92; }
 
     .scale__meta {
       display: flex;
@@ -139,8 +140,9 @@
       margin: 4px 0 10px;
     }
 
-    .rec-title--left  { color: var(--dark); }
-    .rec-title--right { color: var(--red); }
+    .rec-title--left  { color: var(--dark);  }
+    .rec-title--right { color: var(--red);   }
+    .rec-title--mid   { color: var(--slate); }
 
     .rec-text { font-size: 13.5px; line-height: 1.7; color: var(--slate); }
 
@@ -190,7 +192,7 @@
     .crit-chip--neutral { background: var(--sand); color: var(--slate); }
 
     @media (max-width: 440px) {
-      .screen { min-height: 1010px; }
+      .screen { min-height: 1125px; }
       .tool-row { flex-direction: column; gap: 2px; }
       .tool-row b { flex: none; }
       .crit-row { flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -207,7 +209,7 @@
 /* ═══════════════════════════════════════════════════════════
    ДАННЫЕ
 
-   w — вес варианта. Минус тянет к Excel, плюс — к автомату.
+   w — вес варианта. Минус тянет к Excel, плюс — к автоматизированной системе.
    Сумма всех минусов: −16. Сумма всех плюсов: +19.
    crit — группа критерия для разбора на финальном экране.
    ═══════════════════════════════════════════════════════════ */
@@ -313,14 +315,15 @@ var TEXT_EXCEL =
   'Для вашего профиля ближе простой инструмент. Excel закрывает вашу потребность без затрат и без обучения — ' +
   'запускается сразу, знаком всем, не требует лицензий и внедрения.<br><br>' +
   'Что важно держать в голове: как только команда вырастет, зависимости усложнятся или отчётность станет регулярной, ' +
-  'Excel быстро упрётся в потолок и придётся мигрировать. Для сегодняшнего масштаба это некритично.';
+  'Excel быстро упрётся в потолок и придётся мигрировать на автоматизированную систему. ' +
+  'Для сегодняшнего масштаба это некритично.';
 
 var TEXT_AUTO =
   'Ваш профиль указывает на автоматизированное решение. Внутри этой группы конкретный выбор зависит от специфики:';
 
 var TOOLS = [
   { name: 'MS Project',
-    when: 'если критически важны зависимости задач, критический путь и диаграмма Гантта.' },
+    when: 'если критически важны зависимости задач, критический путь и диаграмма Ганта.' },
   { name: 'Bitrix24',
     when: 'если нужно объединить задачи, CRM, коммуникации и документы в одной системе.' },
   { name: 'Другие системы',
@@ -328,20 +331,23 @@ var TOOLS = [
 ];
 
 var TEXT_AUTO_WARN =
-  'Автомат оправдан, только если команда готова его освоить. Иначе даже мощная система превращается в дорогой Excel — ' +
-  'с той же дисциплиной ведения, что и без неё.';
+  'Внедрение автоматизированной системы имеет смысл, если вы готовы перестраивать внутренние процессы, ' +
+  'инвестировать время и средства в обучение сотрудников для работы с новым инструментом. ' +
+  'Иначе есть риск, что даже самая передовая ИТ-система будет использоваться как Excel.';
 
 var TEXT_BORDER =
-  'Ваш результат в нейтральной зоне: аргументы за оба варианта примерно равны. В такой ситуации решает не инструмент, ' +
-  'а готовность команды. Начните с простого и переходите к автомату тогда, когда упрётесь в конкретное ограничение, ' +
-  'а не заранее.';
+  'Ваши ответы не дают однозначного смещения — аргументы за простой инструмент и за автоматизированную систему ' +
+  'примерно равны. В такой ситуации выбор определяет не сам инструмент, а готовность команды и наличие конкретного ' +
+  'ограничения, которое вы хотите снять.<br><br>' +
+  'Если такого ограничения сейчас нет, спешить с внедрением незачем: к автоматизированной системе логично переходить ' +
+  'тогда, когда команда выросла, зависимости усложнились или отчётность стала регулярной.';
 
 /* ═══════════════════════════════════════════════════════════
    СОСТОЯНИЕ
    ═══════════════════════════════════════════════════════════ */
 
 var state = {
-  screen: 'q',                 /* 'q' | 'result' */
+  screen: 'intro',             /* 'intro' | 'q' | 'result' */
   i: 0,                        /* индекс текущего вопроса */
   answers: new Array(QUESTIONS.length)   /* индекс выбранного варианта или undefined */
 };
@@ -371,9 +377,15 @@ function previewScore() {
   return s;
 }
 
+/* Цвет бегунка: внутри нейтральной зоны — серый, за её пределами — цвет полюса */
+function knobClass(score) {
+  if (score >= -NEUTRAL && score <= NEUTRAL) return 'scale__knob scale__knob--neutral';
+  return 'scale__knob' + (score > 0 ? ' scale__knob--right' : '');
+}
+
 function zoneLabel(score) {
   if (score >= -NEUTRAL && score <= NEUTRAL) return 'Нейтральная зона';
-  return score < 0 ? 'Смещение к Excel' : 'Смещение к автомату';
+  return score < 0 ? 'Смещение к Excel' : 'Смещение к автоматизированной системе';
 }
 
 /* Ноль всегда в центре: половины шкалы масштабируются независимо */
@@ -395,10 +407,26 @@ function allAnswered() {
 
 function render() {
   var app = document.getElementById('app');
-  app.innerHTML = (state.screen === 'q') ? renderQuestion() : renderResult();
+  if      (state.screen === 'intro') app.innerHTML = renderIntro();
+  else if (state.screen === 'q')     app.innerHTML = renderQuestion();
+  else                               app.innerHTML = renderResult();
   if (state.screen === 'q') updateNav();
   window.scrollTo(0, 0);
   notifyHeight();
+}
+
+/* ─── Вводный экран ─────────────────────────────────────── */
+function renderIntro() {
+  return '<div class="page-wrap--compact screen anim-fade-up">'
+    + '<div class="screen__body">'
+      + '<h1 class="page-title">Excel или<span>автоматизированная система?</span></h1>'
+      + '<div class="divider"></div>'
+      + '<p class="lead-text">'
+        + 'Ответьте на десять вопросов о вашем проекте, чтобы узнать, какой инструмент подходит вам больше.'
+      + '</p>'
+    + '</div>'
+    + '<button class="btn btn--primary btn--full mt-md" onclick="start()">Начать →</button>'
+    + '</div>';
 }
 
 /* ─── Шкала ─────────────────────────────────────────────── */
@@ -413,7 +441,7 @@ function renderScale(score, showScore) {
     + '<div class="scale__track">'
       + '<div class="scale__neutral" style="left:' + left + '%;width:' + (right - left) + '%"></div>'
       + '<div class="scale__zero"></div>'
-      + '<div id="knob" class="scale__knob' + (score > 0 ? ' scale__knob--right' : '') + '" style="left:' + pct(score) + '%"></div>'
+      + '<div id="knob" class="' + knobClass(score) + '" style="left:' + pct(score) + '%"></div>'
     + '</div>'
     + '<div class="scale__meta">'
       + '<span id="zone" class="scale__zone">' + zoneLabel(score) + '</span>'
@@ -429,9 +457,9 @@ function renderScale(score, showScore) {
 function renderQuestion() {
   return '<div class="page-wrap--compact screen anim-fade-up">'
     + '<div class="screen__body">'
-      + '<div id="scalebox">' + renderScale(previewScore(), false) + '</div>'
       + '<div id="progressbox">' + progressHtml() + '</div>'
       + '<div id="qbox" class="mt-sm">' + questionHtml() + '</div>'
+      + '<div id="scalebox">' + renderScale(previewScore(), false) + '</div>'
     + '</div>'
     + '<div class="nav-bar">'
       + '<button id="back-btn" class="btn btn--secondary" onclick="prevQ()">← Назад</button>'
@@ -470,12 +498,19 @@ function questionHtml() {
 
 /* ─── Экран результата ──────────────────────────────────── */
 function renderResult() {
-  var score = totalScore();
-  var toAuto = (score > 0);
+  var score  = totalScore();
   var inZone = (score >= -NEUTRAL && score <= NEUTRAL);
+  var toAuto = (!inZone && score > 0);
+
+  /* В нейтральной зоне рекомендации нет — только пограничное состояние */
+  var label = inZone ? 'Результат' : 'Рекомендация';
+  var title = inZone ? 'Пограничный случай' : (toAuto ? 'Автоматизированная система' : 'Excel');
+  var cls   = inZone ? 'rec-title--mid' : (toAuto ? 'rec-title--right' : 'rec-title--left');
 
   var body;
-  if (toAuto) {
+  if (inZone) {
+    body = '<p class="rec-text">' + TEXT_BORDER + '</p>';
+  } else if (toAuto) {
     var rows = TOOLS.map(function(t) {
       return '<div class="tool-row"><b>' + t.name + '</b><span>' + t.when + '</span></div>';
     }).join('');
@@ -489,17 +524,12 @@ function renderResult() {
   return '<div class="page-wrap--compact screen anim-fade-up">'
     + '<div class="screen__body">'
 
-      + renderScale(score, true)
-
-      + '<div class="rec-label">Рекомендация</div>'
-      + '<h2 class="rec-title ' + (toAuto ? 'rec-title--right' : 'rec-title--left') + '">'
-        + (toAuto ? 'Автоматизированная система' : 'Excel')
-      + '</h2>'
+      + '<div class="rec-label">' + label + '</div>'
+      + '<h2 class="rec-title ' + cls + '">' + title + '</h2>'
 
       + body
 
-      + (inZone ? '<div class="feedback feedback--info mt-sm">'
-          + '<div class="feedback__head">Пограничный случай</div>' + TEXT_BORDER + '</div>' : '')
+      + renderScale(score, true)
 
       + '<div class="mt-md">'
         + '<div class="rec-label">Что повлияло на результат</div>'
@@ -528,7 +558,7 @@ function renderCrits() {
   return order.map(function(c) {
     var v = sums[c];
     var cls = v > 0 ? 'right' : (v < 0 ? 'left' : 'neutral');
-    var txt = v > 0 ? '+' + v + ' · к автомату'
+    var txt = v > 0 ? '+' + v + ' · к автоматизированной системе'
             : (v < 0 ? v + ' · к Excel' : '0 · нейтрально');
     return '<div class="crit-row">'
       + '<span>' + CRITS[c] + '</span>'
@@ -562,7 +592,7 @@ function updateScale(score) {
   var knob = document.getElementById('knob');
   if (!knob) return;
   knob.style.left = pct(score) + '%';
-  knob.className = 'scale__knob' + (score > 0 ? ' scale__knob--right' : '');
+  knob.className = knobClass(score);
   var z = document.getElementById('zone');
   if (z) z.textContent = zoneLabel(score);
 }
@@ -609,8 +639,13 @@ function showResult() {
   render();
 }
 
+function start() {
+  state.screen = 'q';
+  render();
+}
+
 function restart() {
-  state = { screen: 'q', i: 0, answers: new Array(QUESTIONS.length) };
+  state = { screen: 'intro', i: 0, answers: new Array(QUESTIONS.length) };
   render();
 }
 
