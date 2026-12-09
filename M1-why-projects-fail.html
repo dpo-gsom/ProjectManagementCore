@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Разбор провала — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 949px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  /* ─── Шапка записки ─── */
+  .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; border-bottom: 2px solid var(--dark); padding-bottom: 8px; }
+  .sheet-title { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--dark); line-height: 1.25; }
+  .sheet-sub { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--slate); }
+  .sheet-lead { font-size: 13.5px; line-height: 1.55; color: var(--slate); margin-top: 8px; }
+
+  /* ─── Реплики ─── */
+  .lines { display: flex; flex-direction: column; gap: 5px; }
+  .line {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--white); border: 1.5px solid var(--border); border-left-width: 4px;
+    border-radius: var(--radius-md); padding: 7px 10px 7px 12px; cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .line:hover { background: var(--cream); }
+  .line__text { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .line__text b { color: var(--dark); font-weight: 600; }
+  .line__side { flex-shrink: 0; width: 158px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .tag {
+    width: 100%; text-align: center; font-size: 11.5px; font-weight: 600; line-height: 1.2;
+    padding: 5px 6px; border-radius: 20px; border: 1.5px dashed var(--border); color: var(--slate); background: var(--white);
+  }
+  .tag--set { border-style: solid; border-color: var(--dark); background: var(--dark); color: var(--white); }
+  .line.is-active { border-color: var(--dark); border-left-color: var(--red); background: var(--sand); }
+
+  /* После проверки */
+  .line--ok  { border-left-color: var(--green); }
+  .line--bad { border-left-color: var(--red); }
+  .line--ok .tag  { border-style: solid; border-color: var(--green); background: var(--green-bg); color: var(--green); }
+  .line--bad .tag { border-style: solid; border-color: var(--red); background: var(--red-bg); color: var(--red); }
+  .line.is-open { border-color: var(--dark); }
+  .line--ok.is-open  { border-left-color: var(--green); }
+  .line--bad.is-open { border-left-color: var(--red); }
+  .why-link { font-size: 11px; color: var(--slate); }
+
+  /* ─── Нижняя зона: выбор фактора, после проверки — разбор ─── */
+  .zone { min-height: 156px; }
+  .zone__label { font-size: 12.5px; color: var(--slate); margin-bottom: 7px; }
+  .zone__label b { color: var(--dark); }
+  .zone__quote { display: none; }
+  .picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .chip {
+    font-family: var(--font-body); font-size: 12.5px; line-height: 1.25; color: var(--dark);
+    background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+    padding: 8px 8px; cursor: pointer; text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chip:hover { border-color: var(--dark); background: var(--sand); }
+  .chip.on { background: var(--dark); border-color: var(--dark); color: var(--white); }
+  .chip--fine { font-style: italic; }
+
+  /* ─── Вводный экран ─── */
+  .factors { counter-reset: f; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; }
+  .factors div { font-size: 13.5px; line-height: 1.45; color: var(--slate); padding-left: 22px; position: relative; }
+  .factors div::before { counter-increment: f; content: counter(f); position: absolute; left: 0; font-family: var(--font-display); font-weight: 700; color: var(--red); }
+
+  /* ─── Итог ─── */
+  .f-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--dark); }
+  .f-row:last-child { border-bottom: none; }
+  .f-row span:first-child { flex: 1; }
+  .f-row small { font-size: 12px; color: var(--slate); }
+  .f-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .f-dot--bad { background: var(--red); }
+  .f-dot--none { background: var(--border); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1602px; }
+    .line { flex-direction: column; align-items: stretch; gap: 6px; }
+    .line__side { width: auto; flex-direction: row; align-items: center; }
+    .line__side .tag { flex: 1; }
+    .picker { grid-template-columns: 1fr 1fr; }
+    .zone__quote { display: block; margin-top: 4px; padding: 6px 10px; background: var(--white); border-left: 3px solid var(--red); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 13px; line-height: 1.45; color: var(--dark); }
+    .zone { min-height: 379px; }
+    .factors { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Разбор провала: критические факторы успеха проекта
+   Модуль 1 · «Почему проекты проваливаются»
+   Итоговая встреча по неудачному проекту: восемь реплик.
+   К каждой реплике — какой фактор успеха нарушен или «всё в порядке».
+   ========================================================= */
+
+/* f: 0 — всё в порядке, 1–8 — номер фактора со страницы */
+var FACTORS = [
+  'Всё в порядке',
+  'Ясность целей',
+  'Поддержка руководства',
+  'Чёткость планов',
+  'Работа с заказчиком и приёмка',
+  'Гарантия ресурсов',
+  'Мониторинг и контроль',
+  'Нужная информация',
+  'Работа с рисками'
+];
+
+var LINES = [
+  { who: 'Коммерческий директор', t: '«Задачу ставили так: навести порядок в продажах. ИТ поняли это как замену таблиц, а начальники отделов — как отчёты для руководства».', f: 1,
+    why: '«Навести порядок» каждый понял по-своему, и систему делали сразу под разные задачи. Цель, которую нельзя объяснить за 20 секунд и измерить, нужно переформулировать до старта.' },
+  { who: 'Руководитель проекта', t: '«Генеральный директор одобрил проект на старте, но ни разу не пришёл на комитет. Спор отделов о доступе к клиентской базе висел два месяца».', f: 2,
+    why: 'Одобрить проект на старте мало: руководство должно разбирать конфликты и быстро принимать решения. Два месяца спора о доступе — цена того, что спонсора рядом не было.' },
+  { who: 'Аналитик', t: '«План на 400 строк расписали по дням на год вперёд. После первых изменений его перестали обновлять и дальше работали без плана».', f: 3,
+    why: 'Чёткость планов нарушена через лишнюю детализацию: план по дням на год устарел при первых изменениях. Лучше набегающая волна: ближайшие этапы подробно, дальние — крупно.' },
+  { who: 'Тренер поставщика', t: '«Обучение для всех 40 менеджеров провели за две недели до запуска, как и планировали».', f: 0,
+    why: 'Обучение прошло по плану. Провал проекта не значит, что всё было плохо: важно отделить то, что сработало, от того, что подвело.' },
+  { who: 'Начальник отдела продаж', t: '«Систему нам показали уже готовой. Что нужна история звонков, а не поле „сегмент клиента“, мы сказали только на приёмке».', f: 4,
+    why: 'Пользователей не спросили до разработки, а критерии приёмки не согласовали заранее. Поэтому расхождение всплыло в самый дорогой момент — на приёмке.' },
+  { who: 'ИТ-директор', t: '«Двух программистов обещали отдать проекту на полгода, но на словах. В марте их забрали на срочное обновление сайта».', f: 5,
+    why: 'Устное обещание — не гарантия. Нужно письменное подтверждение владельца ресурса, что люди будут доступны в нужный момент.' },
+  { who: 'Финансовый директор', t: '«Бюджет мы не превысили: потратили 92% сметы».', f: 0,
+    why: 'Бюджет соблюдён, но проект всё равно провален: менеджеры вернулись к таблицам. Уложиться в смету не значит достичь цели.' },
+  { who: 'Руководитель проекта', t: '«Что подрядчик, который связывал систему с учётом, может уйти к другому заказчику, знали ещё весной. Замену не искали, пока он не ушёл».', f: 8,
+    why: 'Риск видели заранее, но не подготовили ответ: резервного подрядчика или передачу знаний внутри команды. Знать о риске мало — нужен план реагирования.' }
+];
+
+var state = { screen: 'intro', marks: {}, active: 0, checked: false, open: null };
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+/* ─── Вспомогательные ───────────────────────────────────── */
+
+function countMarks() {
+  var n = 0;
+  for (var i = 0; i < LINES.length; i++) if (state.marks[i] !== undefined) n++;
+  return n;
+}
+
+function statusOf(i) { return state.marks[i] === LINES[i].f ? 'ok' : 'bad'; }
+
+function verdictOf(i) {
+  var L = LINES[i], m = state.marks[i];
+  if (m === L.f) return L.f === 0 ? 'Верно · здесь всё в порядке' : 'Верно · ' + FACTORS[L.f].toLowerCase();
+  if (L.f === 0) return 'Неверно · здесь всё в порядке';
+  if (m === 0) return 'Неверно · здесь нарушение: ' + FACTORS[L.f].toLowerCase();
+  return 'Неверно · здесь нарушен другой фактор: ' + FACTORS[L.f].toLowerCase();
+}
+
+/* ─── Блоки ─────────────────────────────────────────────── */
+
+function lineHtml(i) {
+  var L = LINES[i], m = state.marks[i];
+  var cls = 'line';
+  var tag;
+  if (state.checked) {
+    cls += ' line--' + statusOf(i) + (state.open === i ? ' is-open' : '');
+    tag = '<span class="tag">' + FACTORS[m] + '</span>'
+      + '<span class="why-link">' + (state.open === i ? 'Разбор ниже' : 'Почему? ›') + '</span>';
+  } else {
+    if (state.active === i) cls += ' is-active';
+    tag = m === undefined
+      ? '<span class="tag">Выберите фактор</span>'
+      : '<span class="tag tag--set">' + FACTORS[m] + '</span>';
+  }
+  return '<div class="' + cls + '" onclick="lineClick(' + i + ')">'
+    + '<div class="line__text"><b>' + L.who + ':</b> ' + L.t + '</div>'
+    + '<div class="line__side">' + tag + '</div>'
+    + '</div>';
+}
+
+function pickerHtml() {
+  var m = state.marks[state.active];
+  var L = LINES[state.active];
+  var h = '<div class="zone__label">Реплика ' + (state.active + 1) + ' из ' + LINES.length + ' · <b>' + L.who + '</b>: какой фактор нарушен?'
+    + '<span class="zone__quote">' + L.t + '</span></div>'
+    + '<div class="picker">';
+  for (var k = 1; k < FACTORS.length; k++) {
+    h += '<button type="button" class="chip' + (m === k ? ' on' : '') + '" onclick="setMark(' + k + ')">' + FACTORS[k] + '</button>';
+  }
+  h += '<button type="button" class="chip chip--fine' + (m === 0 ? ' on' : '') + '" onclick="setMark(0)">' + FACTORS[0] + '</button>';
+  return h + '</div>';
+}
+
+function reviewHtml() {
+  if (state.open === null) {
+    return '<div class="feedback feedback--info">Нажмите на реплику, чтобы увидеть разбор.</div>';
+  }
+  var i = state.open, st = statusOf(i);
+  return '<div class="zone__label">Нажмите на реплику, чтобы увидеть разбор.</div>'
+    + '<div class="feedback ' + (st === 'ok' ? 'feedback--success' : 'feedback--error') + '">'
+    + '<div class="feedback__head">' + verdictOf(i) + '</div>'
+    + '<div>' + LINES[i].why + '</div>'
+    + '</div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  var f = '';
+  for (var k = 1; k < FACTORS.length; k++) f += '<div>' + FACTORS[k] + '</div>';
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Разбор<span>провала</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Дистрибьютор стройматериалов год внедрял в отделе продаж систему учёта клиентов. Её запустили на три месяца позже срока, а через полгода менеджеры вернулись к таблицам. На итоговой встрече участники рассказали, как всё шло.</p>'
+    +   '<p class="lead-text mt-sm">К каждой реплике выберите, какой из восьми факторов успеха нарушен. Если проблемы нет — отметьте «Всё в порядке».</p>'
+    +   '<div class="card mt-md"><div class="factors">' + f + '</div></div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(\'sheet\')">Открыть записку →</button>'
+    + '</div>';
+}
+
+function renderSheet() {
+  var rows = '';
+  for (var i = 0; i < LINES.length; i++) rows += lineHtml(i);
+  var btn = state.checked
+    ? '<button class="btn btn--primary btn--full" onclick="go(\'final\')">К итогам →</button>'
+    : '<button class="btn btn--primary btn--full" onclick="check()"' + (countMarks() < LINES.length ? ' disabled' : '') + '>Проверить</button>';
+  return '<div class="screen__body">'
+    +   '<div class="sheet-head">'
+    +     '<div class="sheet-title">Итоговая встреча по проекту</div>'
+    +     '<div class="sheet-sub">Система учёта клиентов</div>'
+    +   '</div>'
+    +   '<div class="sheet-lead">' + (state.checked
+          ? 'Зелёным отмечены верные ответы, красным — ошибки.'
+          : 'Нажмите на реплику и выберите фактор внизу. Отмечено: ' + countMarks() + ' из ' + LINES.length + '.') + '</div>'
+    +   '<div class="lines mt-sm">' + rows + '</div>'
+    +   '<div class="zone mt-sm">' + (state.checked ? reviewHtml() : pickerHtml()) + '</div>'
+    +   '<div class="nav-bar">' + btn + '</div>'
+    + '</div>';
+}
+
+function renderFinal() {
+  var rows = '', missed = [], wrong = 0;
+  var broken = {};
+  for (var i = 0; i < LINES.length; i++) {
+    broken[LINES[i].f] = true;
+    if (statusOf(i) === 'bad') {
+      if (LINES[i].f === 0) wrong++;
+      else missed.push(FACTORS[LINES[i].f].toLowerCase());
+    }
+  }
+  for (var k = 1; k < FACTORS.length; k++) {
+    rows += '<div class="f-row"><span>' + FACTORS[k] + '</span>'
+      + '<small>' + (broken[k] ? 'нарушен' : 'не проявился') + '</small>'
+      + '<span class="f-dot f-dot--' + (broken[k] ? 'bad' : 'none') + '"></span></div>';
+  }
+  var verdict = missed.length === 0
+    ? 'Нарушения вы <b>распознали верно</b>.'
+    : 'Стоит ещё раз посмотреть на реплики, где нарушены: <b>' + missed.join(', ') + '</b>.';
+  if (wrong) verdict += ' Реплики об обучении и бюджете — не о проблемах: ' + (wrong === 1 ? 'одну из них' : 'обе') + ' вы отметили как нарушение.';
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Что подвело проект</h2>'
+    +   '<div class="divider"></div>'
+    +   rows
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="legend-box">'
+    +     '<span class="legend-tag">Итог</span>'
+    +     'Проект не превысил бюджет и обучил людей — и всё равно провалился. Причины не в деньгах: нарушены <strong>все три обязательных фактора</strong> — ясность целей, поддержка руководства и чёткость планов. Остальные нарушения достроили провал: заказчика не спросили, ресурсы не закрепили, известный риск не подготовили.'
+    +   '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--secondary" onclick="go(\'sheet\')">← К записке</button>'
+    +     '<button class="btn btn--primary" onclick="restart()">Пройти заново</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+/* anim — только при смене экрана: выбор и разбор не вздрагивают */
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'sheet') body = renderSheet();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(screen) {
+  state.screen = screen;
+  render(true);
+}
+
+function lineClick(i) {
+  if (state.checked) state.open = i;
+  else state.active = i;
+  render(false);
+}
+
+/* Отметка переводит к следующей реплике без отметки */
+function setMark(k) {
+  if (state.checked) return;
+  state.marks[state.active] = k;
+  for (var s = 1; s <= LINES.length; s++) {
+    var j = (state.active + s) % LINES.length;
+    if (state.marks[j] === undefined) { state.active = j; break; }
+  }
+  render(false);
+}
+
+/* После проверки сразу открываем разбор первой ошибки */
+function check() {
+  state.checked = true;
+  state.open = 0;
+  for (var i = 0; i < LINES.length; i++) {
+    if (statusOf(i) === 'bad') { state.open = i; break; }
+  }
+  render(false);
+}
+
+function restart() {
+  state.marks = {};
+  state.active = 0;
+  state.checked = false;
+  state.open = null;
+  go('intro');
+}
+
+render(true);
+</script>
+</body>
+</html>
