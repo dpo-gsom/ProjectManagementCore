@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ограничение или допущение — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 758px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  /* ─── Карточка условия ─── */
+  .item-card {
+    background: var(--white); border: 1.5px solid var(--border); border-left: 4px solid var(--dark);
+    border-radius: var(--radius-md); padding: 16px 18px;
+    font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1.35; color: var(--dark);
+    min-height: 86px; display: flex; align-items: center;
+  }
+
+  /* ─── Корзины ─── */
+  .bins { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .bin { padding: 10px 13px; }
+  .bin__name { font-size: 14px; font-weight: 700; color: var(--dark); }
+  .bin__desc { font-size: 12.5px; line-height: 1.4; color: var(--slate); margin-top: 2px; }
+  .bin--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Шаг 2 ─── */
+  .news { background: var(--white); border-left: 3px solid var(--red); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding: 11px 14px; font-size: 14px; line-height: 1.55; color: var(--slate); }
+  .news b { color: var(--dark); }
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 124px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+
+  /* ─── Вводный экран ─── */
+  .defs { display: flex; flex-direction: column; gap: 7px; }
+  .def { font-size: 13.5px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+
+  /* ─── Итог ─── */
+  .groups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .group { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+  .group__name { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--dark); margin-bottom: 4px; }
+  .group__item { font-size: 12.5px; line-height: 1.4; color: var(--slate); padding: 2px 0 2px 16px; position: relative; }
+  .group__item::before { content: '✓'; position: absolute; left: 0; font-weight: 700; color: var(--green); }
+  .group__item--miss::before { content: '✕'; color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1027px; }
+    .item-card { font-size: 17px; min-height: 96px; }
+    .bins, .groups { grid-template-columns: 1fr; }
+    .fb-zone { min-height: 170px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Ограничение или допущение
+   Модуль 1 · «Ограничения проекта и предположения»
+   Кейс «Вкусный город», данные — из памятки
+   «Классификация ограничений» и устава проекта.
+   Шаг 1: двенадцать условий проекта — по четырём корзинам,
+          по одному, с разбором после каждого ответа.
+   Шаг 2: допущение не сработало — что делать.
+   ========================================================= */
+
+var BINS = [
+  { id: 'M', name: 'Управляемое',          desc: 'Команда меняет его сама',                gen: 'управляемое ограничение' },
+  { id: 'I', name: 'Поддаётся влиянию',    desc: 'Напрямую не управляем, но можем повлиять', gen: 'ограничение, поддающееся влиянию' },
+  { id: 'E', name: 'Поддаётся лишь оценке', desc: 'Можно только учесть в плане',           gen: 'ограничение, поддающееся лишь оценке' },
+  { id: 'A', name: 'Предположение',        desc: 'Принимаем как данность для планирования', gen: 'предположение' }
+];
+
+var ITEMS = [
+  { t: 'Дата фестиваля — 15 июля 2026 года, её назначил заказчик', b: 'E',
+    why: 'Дату установила администрация, и команда её не меняет. Под неё строится весь план.' },
+  { t: 'Бюджет фестиваля и его распределение по статьям', b: 'M',
+    why: 'Команда сама делит деньги между артистами, техникой и маркетингом и может перераспределить их по ходу.' },
+  { t: 'Спонсоры перечислят деньги в оговорённые сроки', b: 'A',
+    why: 'Это не жёсткое условие, а допущение: план строят так, будто деньги придут вовремя. Если нет — допущение превращается в риск.' },
+  { t: 'Сроки и условия работы охраны, клининга и аренды сцены', b: 'I',
+    why: 'Подрядчиками напрямую не управляешь, но можно заранее заключить договоры и держать резервных поставщиков.' },
+  { t: 'Погода в день фестиваля', b: 'E',
+    why: 'Погоду не изменить. Её можно только учесть: тенты, программа под навесами, резервный фонд.' },
+  { t: 'Программа дня: число площадок, мастер-классы, конкурсы', b: 'M',
+    why: 'Содержание работ определяет команда: программу можно расширить или сократить.' },
+  { t: 'Отзывы о фестивале в городских пабликах', b: 'I',
+    why: 'Что пишут люди, команда не решает. Но может работать со СМИ и быстро отвечать на жалобы.' },
+  { t: 'Жители соседних домов не будут массово возражать против шума', b: 'A',
+    why: 'Команда исходит из этого при планировании, но гарантии нет. К такому допущению возвращаются по ходу проекта.' },
+  { t: 'Рост цен на продукты и аренду оборудования', b: 'E',
+    why: 'Инфляцию команда не контролирует. Её можно только заложить в смету и резерв.' },
+  { t: 'Состав команды: руководитель, маркетолог, фуд-продюсер, координатор волонтёров', b: 'M',
+    why: 'Кого привлечь и как распределить обязанности, решает руководитель проекта.' },
+  { t: 'Подключение к электросети парка и вывоз мусора', b: 'I',
+    why: 'Сети и вывоз зависят от городских служб. Влиять можно, если заранее согласовать подключение и график вывоза.' },
+  { t: 'Формат — фестиваль уличной еды, концепцию утвердила администрация', b: 'E',
+    why: 'Концепцию утвердил заказчик. Команда наполняет её содержанием, но формат не меняет.' }
+];
+
+var NEWS = '<b>Середина июня.</b> Банк-спонсор сообщает: деньги придут не в начале июня, как договаривались, а в августе, после фестиваля. Без них не хватает на аренду сцены и звука — около 8% бюджета. Резерв проекта — 10%.';
+
+var OPTIONS = [
+  { t: 'Перенести фестиваль на конец августа, когда банк перечислит деньги, и сообщить об этом участникам', level: 'bad',
+    fb: 'Дата — ограничение, поддающееся лишь оценке: её назначил заказчик, и команда её не меняет. Перенос сорвёт главный критерий приёмки.' },
+  { t: 'Считать это сработавшим риском: закрыть разрыв из резерва, искать второго спонсора и сообщить заказчику', level: 'ok',
+    fb: 'Допущение «спонсоры заплатят в срок» не подтвердилось и стало риском. Резерв закрывает разрыв, второй спонсор восполняет резерв, а заказчик узнаёт об изменении сразу.' },
+  { t: 'Сократить программу: убрать вторую сцену и часть артистов, чтобы уложиться в деньги, которые уже есть', level: 'warn',
+    fb: 'Содержание работ — управляемое ограничение, и сократить его можно. Но резерв заложен как раз на такой случай, а урезанная программа ударит по посещаемости.' }
+];
+
+var state;
+
+function reset() {
+  state = { screen: 'intro', i: 0, answers: [], act: undefined };
+}
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+function binById(id) {
+  for (var k = 0; k < BINS.length; k++) if (BINS[k].id === id) return BINS[k];
+}
+
+/* ─── Шаг 1 ─────────────────────────────────────────────── */
+
+function binClass(k) {
+  var a = state.answers[state.i], it = ITEMS[state.i];
+  if (a === undefined) return 'card card--interactive bin';
+  var cls = 'card bin bin--locked';
+  if (BINS[k].id === it.b) return cls + ' card--correct';
+  if (BINS[k].id === a) return cls + ' card--wrong';
+  return cls + ' card--dimmed';
+}
+
+function itemFb() {
+  var a = state.answers[state.i], it = ITEMS[state.i];
+  if (a === undefined) return '<div class="hint">Выберите тип условия — здесь появится разбор.</div>';
+  var ok = a === it.b;
+  return '<div class="feedback ' + (ok ? 'feedback--success' : 'feedback--error') + '">'
+    + '<div class="feedback__head">' + (ok ? 'Верно · ' : 'Неверно · это ') + binById(it.b).gen + '</div>'
+    + '<div>' + it.why + '</div></div>';
+}
+
+function progressHtml(label, cur, total, done) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + (done / total * 100) + '%"></div></div></div>';
+}
+
+function renderItem() {
+  var it = ITEMS[state.i], a = state.answers[state.i];
+  var bins = '';
+  for (var k = 0; k < BINS.length; k++) {
+    bins += '<div class="' + binClass(k) + '" onclick="answer(' + k + ')">'
+      + '<div class="bin__name">' + BINS[k].name + '</div><div class="bin__desc">' + BINS[k].desc + '</div></div>';
+  }
+  var last = state.i === ITEMS.length - 1;
+  return '<div class="screen__body">'
+    +   progressHtml('Условие', state.i + 1, ITEMS.length, state.i + (a === undefined ? 0 : 1))
+    +   '<div class="mt-md"><div class="question-text">Что это для проекта «Вкусный город»?</div></div>'
+    +   '<div class="item-card mt-sm">' + it.t + '</div>'
+    +   '<div class="bins mt-sm">' + bins + '</div>'
+    +   '<div class="fb-zone mt-sm">' + itemFb() + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="next()"' + (a === undefined ? ' disabled' : '') + '>'
+    +       (last ? 'Далее: допущение не сработало →' : 'Следующее условие →') + '</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Шаг 2 ─────────────────────────────────────────────── */
+
+function optClass(k) {
+  if (state.act === undefined) return 'card card--interactive opt';
+  var cls = 'card opt opt--locked', lvl = OPTIONS[k].level;
+  if (lvl === 'ok') return cls + ' card--correct';
+  if (k === state.act) return cls + (lvl === 'warn' ? ' card--warning' : ' card--wrong');
+  return cls + ' card--dimmed';
+}
+
+function caseFb() {
+  if (state.act === undefined) return '<div class="hint">Выберите решение — здесь появится разбор.</div>';
+  var o = OPTIONS[state.act];
+  var cls = { ok: 'feedback--success', warn: 'feedback--warning', bad: 'feedback--error' }[o.level];
+  var head = o.level === 'ok' ? 'Верно · предположение стало риском' : (o.level === 'warn' ? 'Допустимо, но не лучший вариант' : 'Неверно · дату менять нельзя');
+  return '<div class="feedback ' + cls + '"><div class="feedback__head">' + head + '</div><div>' + o.fb + '</div></div>';
+}
+
+function renderCase() {
+  var opts = '';
+  for (var k = 0; k < OPTIONS.length; k++) opts += '<div class="' + optClass(k) + '" onclick="pick(' + k + ')">' + OPTIONS[k].t + '</div>';
+  return '<div class="screen__body">'
+    +   progressHtml('Шаг', 2, 2, state.act === undefined ? 1 : 2)
+    +   '<div class="mt-md"><div class="question-text">Допущение не сработало</div></div>'
+    +   '<div class="news mt-sm">' + NEWS + '</div>'
+    +   '<div class="mt-md"><div class="question-text">Что сделать руководителю проекта?</div></div>'
+    +   '<div class="options mt-sm">' + opts + '</div>'
+    +   '<div class="fb-zone mt-sm">' + caseFb() + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="go(\'final\')"' + (state.act === undefined ? ' disabled' : '') + '>К итогам →</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Вводный и итоговый экраны ─────────────────────────── */
+
+function renderIntro() {
+  var defs = '';
+  for (var k = 0; k < BINS.length; k++) defs += '<div class="def"><b>' + BINS[k].name + '</b> — ' + BINS[k].desc.toLowerCase() + '.</div>';
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Ограничение<span>или допущение</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Двенадцать условий проекта «Вкусный город». Определите, что из них — ограничение и какого типа, а что — предположение. Потом посмотрим, что делать, когда предположение не сработало.</p>'
+    +   '<div class="card mt-md"><div class="defs">' + defs + '</div></div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(\'item\')">Начать →</button>'
+    + '</div>';
+}
+
+function renderFinal() {
+  var groups = '', miss = 0;
+  for (var g = 0; g < BINS.length; g++) {
+    var items = '';
+    for (var k = 0; k < ITEMS.length; k++) {
+      if (ITEMS[k].b !== BINS[g].id) continue;
+      var ok = state.answers[k] === ITEMS[k].b;
+      if (!ok) miss++;
+      items += '<div class="group__item' + (ok ? '' : ' group__item--miss') + '">' + ITEMS[k].t + '</div>';
+    }
+    groups += '<div class="group"><div class="group__name">' + BINS[g].name + '</div>' + items + '</div>';
+  }
+  var verdict = miss === 0 ? 'Типы ограничений и предположения вы различаете <b>уверенно</b>.'
+    : 'Ошибки в классификации отмечены крестиком, их <b>' + miss + '</b> из ' + ITEMS.length + '.';
+  verdict += OPTIONS[state.act].level === 'ok' ? ' Сработавшее допущение вы обработали <b>как риск</b>.' : ' В решении по спонсору стоит вернуться к разбору.';
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Ограничения проекта</h2>'
+    +   '<div class="divider"></div>'
+    +   '<div class="groups">' + groups + '</div>'
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="legend-box">К ограничениям и предположениям возвращаются <strong>по ходу проекта</strong>: условие, которое на старте казалось стабильным, может измениться — и предположение превращается в риск.</div>'
+    +   '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'item') body = renderItem();
+  else if (state.screen === 'case') body = renderCase();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(s) {
+  state.screen = s;
+  render(true);
+}
+
+function answer(k) {
+  if (state.answers[state.i] !== undefined) return;
+  state.answers[state.i] = BINS[k].id;
+  render(false);
+}
+
+function next() {
+  if (state.i < ITEMS.length - 1) { state.i++; render(true); }
+  else go('case');
+}
+
+function pick(k) {
+  if (state.act !== undefined) return;
+  state.act = k;
+  render(false);
+}
+
+function restart() {
+  reset();
+  render(true);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

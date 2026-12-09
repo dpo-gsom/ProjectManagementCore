@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Урок или нет — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 618px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  .part-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+
+  /* ─── Стикер с репликой ─── */
+  .sticky {
+    background: #FFF8DC; border: 1.5px solid #EADFB4; border-radius: 4px var(--radius-md) var(--radius-md) var(--radius-md);
+    padding: 16px 18px; box-shadow: 0 2px 0 #EADFB4;
+    font-size: 16px; line-height: 1.5; color: var(--dark); min-height: 104px; display: flex; align-items: center;
+  }
+
+  /* ─── Категории ─── */
+  .cats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+  .cat { grid-column: span 2; padding: 10px 12px; text-align: center; font-size: 14px; font-weight: 600; color: var(--dark); }
+  .cat--wide { grid-column: span 3; }
+  .cat--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Варианты (шаг 2) ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 101px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+
+  /* ─── Вводный экран ─── */
+  .formula { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .formula div { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12.5px; line-height: 1.4; color: var(--slate); }
+  .formula b { display: block; font-size: 13.5px; color: var(--dark); }
+
+  /* ─── Итог ─── */
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 1.4; color: var(--slate); }
+  .sum-row:last-child { border-bottom: none; }
+  .sum-row__text { flex: 1; }
+  .sum-row__cat { font-size: 11.5px; font-weight: 700; color: var(--dark); white-space: nowrap; }
+  .mark { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok  { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad { background: var(--red-bg); border: 1.5px solid var(--red); color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 734px; }
+    .sticky { font-size: 15px; min-height: 128px; }
+    .cats { grid-template-columns: 1fr 1fr; }
+    .cat, .cat--wide { grid-column: span 1; }
+    .cat--first { grid-column: 1 / -1; }
+    .formula { grid-template-columns: 1fr; }
+    .sum-row__cat { display: none; }
+    .fb-zone { min-height: 147px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Урок или нет
+   Модуль 1 · «Завершение и ретроспектива»
+   Шаг 1: восемь реплик с ретроспективы фестиваля
+          «Вкусный город» — урок или что-то другое
+          (факт без вывода, поиск виноватого, общие слова, эмоция).
+   Шаг 2: выбрать формулировку урока для реестра.
+   ========================================================= */
+
+var CATS = [
+  { id: 'L', name: 'Урок' },
+  { id: 'F', name: 'Факт без вывода' },
+  { id: 'B', name: 'Поиск виноватого' },
+  { id: 'G', name: 'Общие слова' },
+  { id: 'E', name: 'Эмоция' }
+];
+
+var ITEMS = [
+  { t: '«Пришло 6500 посетителей вместо 7000 — план по посещаемости недовыполнен на 7%».', c: 'F',
+    why: 'Это результат проекта, он нужен в отчёте. Урок появится, когда команда разберётся, почему не хватило 500 человек, и решит, что изменить.' },
+  { t: '«Резервный список участников сработал: двое отказались за неделю до фестиваля, замену нашли за день. Составляем такой список в каждом проекте».', c: 'L',
+    why: 'Уроки бывают и о том, что сработало. Здесь есть ситуация, понятно, почему помогло, и что повторять дальше.' },
+  { t: '«Реклама запоздала, потому что маркетолог не уложился в сроки, — с него и спрос».', c: 'B',
+    why: 'Формулировка отвечает на вопрос «кто виноват», а не «что изменить». Причина почти всегда в процессе: кто ставил сроки, кто их проверял.' },
+  { t: '«Согласование со службой парка заняло три недели вместо одной, и монтаж сцены начали в последний день».', c: 'F',
+    why: 'Ситуация описана точно, но нет ни причины, ни действия. Чтобы стать уроком, не хватает ответа: почему так долго и что сделаем иначе.' },
+  { t: '«Было очень тяжело, но команда справилась, и это главное, что стоит запомнить».', c: 'E',
+    why: 'Сказать это команде важно. Но в реестр уроков такое не записывают: из этой фразы не следует никакого действия.' },
+  { t: '«Очередь к фуд-тракам у входа доходила до 40 минут: их поставили рядом. На схеме площадки разносим точки питания по территории, схему проверяет фуд-продюсер».', c: 'L',
+    why: 'Все три части на месте: ситуация с цифрой, причина в схеме площадки и конкретное действие с ответственным.' },
+  { t: '«Главный вывод проекта: нужно раньше начинать подготовку и лучше планировать все работы».', c: 'G',
+    why: 'С этим согласятся все, но никто не поймёт, что делать иначе. Какие работы, на сколько раньше, кто за это отвечает?' },
+  { t: '«Спонсор узнал о новой схеме площадки из соцсетей: отчёты шли раз в две недели. Теперь после каждого изменения — короткое письмо спонсорам, отвечает менеджер по партнёрам».', c: 'L',
+    why: 'Есть ситуация, причина в порядке отчётности и новое правило с ответственным. Это урок.' }
+];
+
+var REWRITE = {
+  q: 'На ретроспективе прозвучало: <b>«Клининговая компания нас подвела»</b>. Какую формулировку записать в реестр уроков?',
+  options: [
+    { t: 'Нужно внимательнее выбирать подрядчиков по уборке и тщательнее контролировать их работу на площадке', level: 'bad',
+      fb: 'Это общие слова: непонятно, что именно проверять и кто это делает. В следующем проекте всё повторится.' },
+    { t: 'Клининговая компания сорвала уборку после фестиваля, поэтому с этим подрядчиком мы больше не работаем', level: 'warn',
+      fb: 'Решение есть, но причина не найдена. Другой подрядчик тоже может опоздать, если в договоре по-прежнему не будет сроков.' },
+    { t: 'Уборка задержалась на час: в договоре не было времени прибытия. Фиксируем время и штраф в договорах, проверяет руководитель', level: 'ok',
+      fb: 'Ситуация с фактом, причина в договоре, а не в людях, и конкретное действие с ответственным. Такой урок можно применить в следующем проекте.' }
+  ]
+};
+
+var state;
+
+function reset() {
+  state = { screen: 'intro', i: 0, answers: [], act: undefined };
+}
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+function catName(id) {
+  for (var k = 0; k < CATS.length; k++) if (CATS[k].id === id) return CATS[k].name;
+}
+
+function progressHtml(cur, total, done, label) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + (done / total * 100) + '%"></div></div></div>';
+}
+
+/* ─── Шаг 1 ─────────────────────────────────────────────── */
+
+function catClass(k) {
+  var base = 'card cat' + (k === 0 ? ' cat--first' : '') + (k >= 3 ? ' cat--wide' : '');
+  var a = state.answers[state.i], it = ITEMS[state.i];
+  if (a === undefined) return base + ' card--interactive';
+  base += ' cat--locked';
+  if (CATS[k].id === it.c) return base + ' card--correct';
+  if (CATS[k].id === a) return base + ' card--wrong';
+  return base + ' card--dimmed';
+}
+
+function itemFb() {
+  var a = state.answers[state.i], it = ITEMS[state.i];
+  if (a === undefined) return '<div class="hint">Выберите, что это за реплика, — здесь появится разбор.</div>';
+  var ok = a === it.c;
+  var head = ok ? 'Верно · ' + catName(it.c).toLowerCase() : 'Неверно · это ' + catName(it.c).toLowerCase();
+  return '<div class="feedback ' + (ok ? 'feedback--success' : 'feedback--error') + '">'
+    + '<div class="feedback__head">' + head + '</div><div>' + it.why + '</div></div>';
+}
+
+function renderItem() {
+  var a = state.answers[state.i], cats = '';
+  for (var k = 0; k < CATS.length; k++) cats += '<div class="' + catClass(k) + '" onclick="answer(' + k + ')">' + CATS[k].name + '</div>';
+  return '<div class="screen__body">'
+    +   progressHtml(state.i + 1, ITEMS.length, state.i + (a === undefined ? 0 : 1), 'Реплика')
+    +   '<div class="mt-sm"><div class="question-text">Это урок?</div></div>'
+    +   '<div class="sticky mt-sm">' + ITEMS[state.i].t + '</div>'
+    +   '<div class="cats mt-sm">' + cats + '</div>'
+    +   '<div class="fb-zone mt-sm">' + itemFb() + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="next()"' + (a === undefined ? ' disabled' : '') + '>'
+    +       (state.i < ITEMS.length - 1 ? 'Следующая реплика →' : 'Далее: сформулировать урок →') + '</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Шаг 2 ─────────────────────────────────────────────── */
+
+function optClass(k) {
+  if (state.act === undefined) return 'card card--interactive opt';
+  var cls = 'card opt opt--locked', lvl = REWRITE.options[k].level;
+  if (lvl === 'ok') return cls + ' card--correct';
+  if (k === state.act) return cls + (lvl === 'warn' ? ' card--warning' : ' card--wrong');
+  return cls + ' card--dimmed';
+}
+
+function rewriteFb() {
+  if (state.act === undefined) return '<div class="hint">Выберите формулировку — здесь появится разбор.</div>';
+  var o = REWRITE.options[state.act];
+  var cls = { ok: 'feedback--success', warn: 'feedback--warning', bad: 'feedback--error' }[o.level];
+  var head = { ok: 'Верно · это урок', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно · это общие слова' }[o.level];
+  return '<div class="feedback ' + cls + '"><div class="feedback__head">' + head + '</div><div>' + o.fb + '</div></div>';
+}
+
+function renderRewrite() {
+  var opts = '';
+  for (var k = 0; k < REWRITE.options.length; k++) opts += '<div class="' + optClass(k) + '" onclick="pick(' + k + ')">' + REWRITE.options[k].t + '</div>';
+  return '<div class="screen__body">'
+    +   progressHtml(2, 2, state.act === undefined ? 1 : 2, 'Шаг')
+    +   '<div class="mt-sm"><div class="part-label">Реестр уроков</div><div class="question-text">Из жалобы — в урок</div></div>'
+    +   '<p class="lead-text mt-xs" style="font-size:14px">' + REWRITE.q + '</p>'
+    +   '<div class="options mt-sm">' + opts + '</div>'
+    +   '<div class="fb-zone mt-sm">' + rewriteFb() + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="go(\'final\')"' + (state.act === undefined ? ' disabled' : '') + '>К итогам →</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Вводный и итоговый экраны ─────────────────────────── */
+
+function renderIntro() {
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Урок<span>или нет</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Фестиваль «Вкусный город» прошёл, команда собралась на ретроспективу. Восемь реплик — какие из них стоит записать в реестр уроков?</p>'
+    +   '<div class="formula mt-md">'
+    +     '<div><b>Ситуация</b>что произошло, с фактами</div>'
+    +     '<div><b>Причина</b>почему, в процессе, а не в человеке</div>'
+    +     '<div><b>Что делаем иначе</b>конкретное действие и кто отвечает</div>'
+    +   '</div>'
+    +   '<div class="feedback feedback--info mt-sm">Если реплика не урок, определите, что это: факт без вывода, поиск виноватого, общие слова или эмоция.</div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(\'item\')">Начать →</button>'
+    + '</div>';
+}
+
+function renderFinal() {
+  var rows = '', miss = 0;
+  for (var k = 0; k < ITEMS.length; k++) {
+    var ok = state.answers[k] === ITEMS[k].c;
+    if (!ok) miss++;
+    var short = ITEMS[k].t.replace(/^«/, '').split(/[:.,—]/)[0].trim();
+    rows += '<div class="sum-row"><span class="mark mark--' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓' : '✕') + '</span>'
+      + '<span class="sum-row__text">' + short + '…</span><span class="sum-row__cat">' + catName(ITEMS[k].c) + '</span></div>';
+  }
+  var lv = REWRITE.options[state.act].level;
+  var verdict = (miss === 0 ? 'Уроки от остального вы отличаете <b>уверенно</b>.' : 'Расхождений в разборе реплик: <b>' + miss + '</b> из ' + ITEMS.length + '.')
+    + ' ' + (lv === 'ok' ? 'И формулировку для реестра выбрали <b>точно</b>.' : 'В формулировке урока стоит вернуться к разбору.');
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Ваш разбор</h2>'
+    +   '<div class="divider"></div>'
+    +   rows
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="legend-box">Проверочный вопрос для любой записи: <strong>что конкретно и кто сделает иначе в следующем проекте?</strong> Если ответа нет — это ещё не урок.</div>'
+    +   '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'item') body = renderItem();
+  else if (state.screen === 'rewrite') body = renderRewrite();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(s) {
+  state.screen = s;
+  render(true);
+}
+
+function answer(k) {
+  if (state.answers[state.i] !== undefined) return;
+  state.answers[state.i] = CATS[k].id;
+  render(false);
+}
+
+function next() {
+  if (state.i < ITEMS.length - 1) { state.i++; render(true); }
+  else go('rewrite');
+}
+
+function pick(k) {
+  if (state.act !== undefined) return;
+  state.act = k;
+  render(false);
+}
+
+function restart() {
+  reset();
+  render(true);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ошибки в уставе — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 1018px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  /* ─── Документ ─── */
+  .doc { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px 8px; }
+  .doc__head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 2px solid var(--dark); margin-bottom: 4px; }
+  .doc__title { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--dark); }
+  .doc__count { font-size: 12px; font-weight: 600; color: var(--slate); white-space: nowrap; }
+  .row {
+    display: grid; grid-template-columns: 112px 1fr auto; gap: 10px; align-items: start;
+    padding: 4px 8px; margin: 0 -8px; border-radius: var(--radius-sm); border: 1.5px solid transparent;
+    font-size: 13px; line-height: 1.4; color: var(--slate); cursor: pointer;
+    transition: background 0.15s, border-color 0.15s; -webkit-tap-highlight-color: transparent;
+  }
+  .row + .row { border-top-color: var(--sand); }
+  .row:hover { background: var(--cream); }
+  .row__sec { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--dark); padding-top: 2px; }
+  .row__tag { font-size: 11px; font-weight: 700; white-space: nowrap; padding-top: 2px; min-width: 18px; text-align: right; }
+  .row.is-flag { background: var(--sand); border-color: var(--red); }
+  .row.is-flag .row__tag { color: var(--red); }
+
+  .row.r-ok   { background: var(--green-bg); border-color: var(--green-border); }
+  .row.r-miss { background: var(--red-bg);   border-color: var(--red-border); }
+  .row.r-fp   { background: var(--red-bg);   border-color: var(--red-border); }
+  .row.r-ok .row__tag { color: var(--green); }
+  .row.r-miss .row__tag, .row.r-fp .row__tag { color: var(--red); }
+  .row.r-plain { cursor: default; }
+  .row.r-plain:hover { background: none; }
+  .row.is-open { border-color: var(--dark); box-shadow: 0 0 0 1px var(--dark); }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 179px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+  .fb-note { font-size: 12.5px; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Итог ─── */
+  .fix { padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.5; color: var(--slate); }
+  .fix:last-child { border-bottom: none; }
+  .fix__sec { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--dark); margin-bottom: 2px; }
+  .fix__sec span { color: var(--green); margin-left: 6px; }
+  .fix__sec span.miss { color: var(--red); }
+  .fix__was { text-decoration: line-through; text-decoration-color: var(--red-border); }
+  .fix__now { color: var(--dark); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1585px; }
+    .row { grid-template-columns: 1fr auto; gap: 2px 8px; }
+    .row__sec { grid-column: 1; }
+    .row__tag { grid-column: 2; grid-row: 1; }
+    .row__text { grid-column: 1 / -1; }
+    .fb-zone { min-height: 314px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Ошибки в уставе
+   Модуль 1 · «Инициирование, концепция и устав проекта»
+   Устав фестиваля «Вкусный город» по образцу из памятки,
+   в который внесены пять ошибок. Слушатель отмечает строки
+   с ошибками, затем видит разбор каждой строки.
+   ========================================================= */
+
+var ERRORS_TOTAL = 5;
+
+var ROWS = [
+  { sec: 'Цель', t: 'Укрепить культурный бренд города и его туристическую привлекательность; проект входит в план мероприятий администрации.',
+    why: 'Цель связана со стратегией города — так и должно быть в уставе.' },
+  { sec: 'Продукт', t: 'Однодневный фестиваль уличной еды в Центральном парке.',
+    why: 'Продукт описан конкретно: формат, длительность, место.' },
+  { sec: 'Показатели', t: 'Провести яркий фестиваль, который надолго запомнится горожанам.', err: true,
+    why: '«Яркий» и «запомнится» нельзя проверить. В уставе нужны измеримые показатели.',
+    fix: 'Не меньше 30 участников, 7000 посетителей и 5 тонн проданной продукции.' },
+  { sec: 'Приёмка', t: 'Фестиваль проведён строго 15 июля 2026 года; превышение бюджета — не больше 10% за счёт резерва; территория убрана после мероприятия.',
+    why: 'Критерии измеримы: дата, допустимое превышение бюджета, состояние территории.' },
+  { sec: 'Приёмка', t: 'Проект считается успешным, если фестиваль понравится главе администрации.', err: true,
+    why: 'Критерий субъективный и зависит от мнения одного человека. Приёмка должна опираться на то, что можно проверить.',
+    fix: 'Достигнуты показатели, обязательства перед спонсорами выполнены, отзывы посетителей преимущественно положительные.' },
+  { sec: 'Ограничения', t: 'Срок — 15 июля 2026 года, перенос невозможен. Концепция — фестиваль уличной еды.',
+    why: 'Дату и концепцию задал заказчик — это жёсткие ограничения, записаны верно.' },
+  { sec: 'Предположения', t: 'Администрация окажет содействие в согласованиях; поставщики выполнят обязательства без задержек.',
+    why: 'Это условия, которые для планирования принимают как данность, — предположения.' },
+  { sec: 'Бюджет', t: 'Артисты — 35%, техника — 25%, маркетинг — 25%, логистика и клининг — 15%, резерв — 0%.', err: true,
+    why: 'Резерва нет, хотя критерий приёмки разрешает превысить бюджет за его счёт, а риск плохой погоды закрывают резервным фондом.',
+    fix: 'Артисты — 30%, техника — 25%, маркетинг — 20%, логистика и клининг — 15%, резерв — 10%.' },
+  { sec: 'Ресурсы', t: 'Руководитель проекта, маркетолог, фуд-продюсер, координатор волонтёров.',
+    why: 'Ключевые роли команды названы.' },
+  { sec: 'Вехи', t: 'Старт — 1 апреля; завершение рекламной кампании — 20 июля; День Х — 15 июля; итоговый отчёт — до 31 августа 2026 года.', err: true,
+    why: 'Рекламная кампания заканчивается через пять дней после фестиваля. Она должна завершиться до Дня Х.',
+    fix: 'Завершение рекламной кампании — 14 июля.' },
+  { sec: 'Риски', t: 'Плохая погода: вероятность высокая, влияние критическое. Меры: тенты, сцена под навесом, резервный фонд.',
+    why: 'Риск оценён по вероятности и влиянию, меры реагирования указаны.' },
+  { sec: 'Риски', t: 'Нарушение порядка: вероятность средняя, влияние критическое. Меры: охрана, медпункт, инструктаж.',
+    why: 'Риск оценён, меры конкретные.' },
+  { sec: 'Руководитель', t: 'Будет определён после утверждения устава.', err: true,
+    why: 'Устав как раз назначает руководителя проекта и закрепляет его полномочия. Без имени непонятно, кто отвечает за проект.',
+    fix: '[ФИО, должность]; принимает оперативные решения в рамках утверждённого бюджета и содержания.' },
+  { sec: 'Коммуникации', t: 'Еженедельные совещания команды; статус-отчёты заказчику и спонсорам раз в две недели.',
+    why: 'Периодичность встреч и отчётов задана — заказчик знает, когда ждать информацию.' }
+];
+
+var state;
+
+function reset() {
+  state = { screen: 'intro', flags: {}, checked: false, open: null };
+}
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+/* ─── Состояние строки ──────────────────────────────────── */
+
+function flagCount() {
+  var n = 0;
+  for (var k in state.flags) if (state.flags[k]) n++;
+  return n;
+}
+
+/* ok — ошибка найдена; miss — пропущена; fp — отмечена лишняя; plain — верная строка без отметки */
+function rowStatus(k) {
+  var f = !!state.flags[k], e = !!ROWS[k].err;
+  if (e && f) return 'ok';
+  if (e) return 'miss';
+  if (f) return 'fp';
+  return 'plain';
+}
+
+function found() {
+  var n = 0;
+  for (var k = 0; k < ROWS.length; k++) if (rowStatus(k) === 'ok') n++;
+  return n;
+}
+
+function falsePos() {
+  var n = 0;
+  for (var k = 0; k < ROWS.length; k++) if (rowStatus(k) === 'fp') n++;
+  return n;
+}
+
+/* ─── Блоки ─────────────────────────────────────────────── */
+
+function rowHtml(k) {
+  var r = ROWS[k], cls = 'row', tag = '';
+  if (!state.checked) {
+    if (state.flags[k]) { cls += ' is-flag'; tag = '✕'; }
+  } else {
+    var st = rowStatus(k);
+    cls += ' r-' + st;
+    tag = st === 'plain' ? '' : (state.open === k ? 'Разбор ниже' : 'Почему? ›');
+    if (state.open === k) cls += ' is-open';
+  }
+  return '<div class="' + cls + '" onclick="rowClick(' + k + ')">'
+    + '<div class="row__sec">' + r.sec + '</div>'
+    + '<div class="row__text">' + r.t + '</div>'
+    + '<div class="row__tag">' + tag + '</div></div>';
+}
+
+function docHtml() {
+  var rows = '';
+  for (var k = 0; k < ROWS.length; k++) rows += rowHtml(k);
+  var count = state.checked ? 'Найдено: ' + found() + ' из ' + ERRORS_TOTAL : 'Отмечено: ' + flagCount() + ' из ' + ERRORS_TOTAL;
+  return '<div class="doc"><div class="doc__head"><span class="doc__title">Устав проекта «Вкусный город»</span>'
+    + '<span class="doc__count">' + count + '</span></div>' + rows + '</div>';
+}
+
+function fbHtml() {
+  if (!state.checked) {
+    return '<div class="hint">Нажмите на строку, в которой видите ошибку. Повторное нажатие снимает отметку. Отметьте пять строк и нажмите «Проверить».</div>';
+  }
+  var k = state.open, r = ROWS[k], st = rowStatus(k);
+  var note = 'Найдено ошибок: ' + found() + ' из ' + ERRORS_TOTAL
+    + (falsePos() ? ', лишних отметок: ' + falsePos() : '') + '. Нажмите на цветную строку, чтобы увидеть разбор.';
+  var cls = st === 'ok' ? 'feedback--success' : (st === 'plain' ? 'feedback--success' : 'feedback--error');
+  var head = st === 'ok' ? 'Верно · здесь ошибка'
+    : st === 'miss' ? 'Неверно · эту ошибку вы пропустили'
+    : st === 'fp' ? 'Неверно · здесь ошибки нет'
+    : 'Здесь всё в порядке';
+  var fix = r.err ? '<div class="mt-xs"><b>Как исправить:</b> ' + r.fix + '</div>' : '';
+  return '<div class="fb-note">' + note + '</div>'
+    + '<div class="feedback ' + cls + '"><div class="feedback__head">' + head + '</div>'
+    + '<div><b>' + r.sec + '.</b> ' + r.why + '</div>' + fix + '</div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Ошибки<span>в уставе</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Руководитель проекта подготовил устав фестиваля «Вкусный город» по образцу из памятки, но допустил пять ошибок. Найдите их до того, как устав уйдёт на утверждение заказчику.</p>'
+    +   '<div class="feedback feedback--info mt-md">Проверяйте не только каждую строку, но и то, как строки согласуются друг с другом: сроки с вехами, бюджет с критериями приёмки.</div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(\'doc\')">Открыть устав →</button>'
+    + '</div>';
+}
+
+function renderDoc() {
+  var n = flagCount();
+  return '<div class="screen__body">'
+    +   docHtml()
+    +   '<div class="fb-zone mt-sm">' + fbHtml() + '</div>'
+    +   '<div class="nav-bar">'
+    +     (state.checked
+          ? '<button class="btn btn--primary btn--full" onclick="go(\'final\')">К исправленному уставу →</button>'
+          : '<button class="btn btn--primary btn--full" onclick="check()"' + (n === ERRORS_TOTAL ? '' : ' disabled') + '>'
+            + (n === ERRORS_TOTAL ? 'Проверить' : 'Отметьте ' + ERRORS_TOTAL + ' строк') + '</button>')
+    +   '</div>'
+    + '</div>';
+}
+
+function renderFinal() {
+  var fixes = '';
+  for (var k = 0; k < ROWS.length; k++) {
+    var r = ROWS[k];
+    if (!r.err) continue;
+    var ok = !!state.flags[k];
+    fixes += '<div class="fix"><div class="fix__sec">' + r.sec + '<span' + (ok ? '' : ' class="miss"') + '>' + (ok ? '✓ найдена' : '✕ пропущена') + '</span></div>'
+      + '<div class="fix__was">' + r.t + '</div><div class="fix__now">' + r.fix + '</div></div>';
+  }
+  var f = found();
+  var verdict = f === ERRORS_TOTAL ? 'Вы нашли <b>все пять ошибок</b>.' : 'Вы нашли <b>' + f + ' из ' + ERRORS_TOTAL + '</b> ошибок.';
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Исправленный устав</h2>'
+    +   '<div class="divider"></div>'
+    +   fixes
+    +   '<p class="sum-verdict mt-sm">' + verdict + ' Три из них видны в отдельной строке, а две — <b>резерв и вехи</b> — только если сверить строки между собой.</p>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--secondary" onclick="go(\'doc\')">← К уставу</button>'
+    +     '<button class="btn btn--primary" onclick="restart()">Пройти заново</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'doc') body = renderDoc();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(s) {
+  state.screen = s;
+  render(true);
+}
+
+function rowClick(k) {
+  if (state.checked) {
+    if (rowStatus(k) === 'plain') return;
+    state.open = k;
+    render(false);
+    return;
+  }
+  if (state.flags[k]) delete state.flags[k];
+  else if (flagCount() < ERRORS_TOTAL) state.flags[k] = true;
+  render(false);
+}
+
+function check() {
+  state.checked = true;
+  state.open = null;
+  /* Сначала открывается первая проблемная строка, иначе — первая найденная */
+  for (var k = 0; k < ROWS.length; k++) {
+    var st = rowStatus(k);
+    if (st === 'miss' || st === 'fp') { state.open = k; break; }
+  }
+  if (state.open === null) for (var j = 0; j < ROWS.length; j++) if (rowStatus(j) === 'ok') { state.open = j; break; }
+  render(false);
+}
+
+function restart() {
+  reset();
+  render(true);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

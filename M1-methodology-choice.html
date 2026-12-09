@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Какой подход выбрать — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 828px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  /* ─── Кейс ─── */
+  .case-title { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--dark); line-height: 1.25; margin-bottom: 6px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text mark { background: transparent; color: inherit; border-radius: 3px; transition: background 0.3s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .case-text.is-revealed mark { background: rgba(0, 59, 72, 0.09); }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+
+  /* ─── Шкалы ─── */
+  .scales { display: flex; flex-direction: column; gap: 9px; }
+  .scale__head { font-size: 13px; font-weight: 600; color: var(--dark); margin-bottom: 4px; line-height: 1.3; }
+  .seg { display: flex; background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button {
+    flex: 1; border: none; border-left: 1px solid var(--border); background: none;
+    font-family: var(--font-body); font-size: 12.5px; line-height: 1.25; color: var(--slate);
+    padding: 7px 4px; cursor: pointer; transition: background 0.15s, color 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .seg button:first-child { border-left: none; }
+  .seg button:hover { background: var(--sand); }
+  .seg button.on { background: var(--dark); color: var(--white); }
+  .seg--locked button { cursor: default; pointer-events: none; }
+  .seg--locked button.on.ok   { background: var(--green-bg); color: var(--green); font-weight: 600; }
+  .seg--locked button.on.warn { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
+  .seg--locked button.on.bad  { background: var(--red-bg);   color: var(--red);   font-weight: 600; }
+  .seg--locked button.right   { box-shadow: inset 0 0 0 2px var(--green); color: var(--green); font-weight: 600; }
+
+  /* ─── Подходы ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 11px 14px; }
+  .opt__name { font-size: 14.5px; font-weight: 700; color: var(--dark); }
+  .opt__desc { font-size: 13px; line-height: 1.45; color: var(--slate); margin-top: 2px; }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 124px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+
+  /* ─── Вводный экран ─── */
+  .crit-list { display: flex; flex-direction: column; gap: 5px; }
+  .crit { display: flex; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .crit b { font-family: var(--font-display); color: var(--red); width: 14px; flex-shrink: 0; font-size: 15px; }
+
+  /* ─── Итог ─── */
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .sum-row:last-child { border-bottom: none; }
+  .sum-row__name { flex: 1; color: var(--dark); line-height: 1.35; }
+  .sum-row__name small { display: block; font-size: 12px; color: var(--slate); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red);   }
+  .sum-head { display: flex; gap: 10px; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); }
+  .sum-head span:first-child { flex: 1; }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1010px; }
+    .seg button { font-size: 11.5px; padding: 7px 3px; }
+    .fb-zone { min-height: 214px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Какой подход выбрать: критерии выбора методологии
+   Модуль 1 · «Критерии выбора методологии»
+   Четыре проекта, в каждом два шага:
+   (1) оценить проект по пяти критериям со страницы,
+   (2) выбрать подход: классический, гибкий или гибридный
+   На шкалах левый край — в пользу классического подхода,
+   правый — в пользу гибкого (слушателю это не подсказываем)
+   ========================================================= */
+
+var CRITERIA = [
+  { id: 'req',  name: 'Стабильность требований',          lv: ['Стабильные', 'Часть уточнится', 'Будут меняться'] },
+  { id: 'unc',  name: 'Неопределённость результата',      lv: ['Низкая', 'Средняя', 'Высокая'] },
+  { id: 'team', name: 'Команда',                          lv: ['Рабочая группа, состав меняется', 'Несколько команд', 'Небольшая, в одном месте'] },
+  { id: 'reg',  name: 'Отраслевые и регуляторные требования', lv: ['Жёсткие', 'К части проекта', 'Почти нет'] },
+  { id: 'cult', name: 'Культура и зрелость управления',   lv: ['Привычка к плану и контролю', 'По-разному', 'Опыт гибкой работы'] }
+];
+
+var APPROACHES = [
+  { id: 'classic', name: 'Классический (предиктивный)', desc: 'Результат, сроки и бюджет определяют в начале и выполняют по плану' },
+  { id: 'agile',   name: 'Гибкий (адаптивный)',         desc: 'Результат создают короткими итерациями и уточняют по обратной связи' },
+  { id: 'hybrid',  name: 'Гибридный',                   desc: 'Часть проекта фиксируют в плане, часть делают итерациями' }
+];
+var AGEN = { classic: 'классический', agile: 'гибкий', hybrid: 'гибридный' };
+
+/* key: 0 / 1 / 2 — позиция на шкале; fb — разбор каждого подхода для этого проекта */
+var CASES = [
+  {
+    title: 'Приложение пекарни',
+    text: 'Сеть пекарен хочет запустить приложение для заказа с доставкой. <mark>Что именно нужно клиентам, пока неясно: решили выпускать по одной функции и смотреть на отклик</mark>. <mark>Делает команда из семи человек, все в одном офисе</mark>. <mark>Особых требований регуляторов нет</mark>. <mark>Команда уже работала короткими итерациями</mark>.',
+    key: { req: 2, unc: 2, team: 2, reg: 2, cult: 2 },
+    right: 'agile',
+    diag: 'Все критерии в пользу гибкого подхода: требования выяснятся по откликам клиентов, результат заранее неизвестен, команда небольшая и сидит вместе, регуляторики нет, опыт итераций есть.',
+    fb: {
+      classic: { level: 'bad',  t: 'Требования неизвестны: что нужно клиентам, выяснят по ходу. Детальный план на старте устареет после первого же отклика.' },
+      agile:   { level: 'ok',   t: 'Требования будут меняться, команда небольшая и в одном офисе, опыт итераций есть. Подойдёт, например, Scrum со спринтами.' },
+      hybrid:  { level: 'warn', t: 'Гибрид возможен, но жёсткой части здесь нет: ни регулятора, ни заранее известных требований. Все критерии говорят за гибкий подход.' }
+    }
+  },
+  {
+    title: 'Склад логистической компании',
+    text: 'Логистическая компания строит склад по утверждённому проекту. <mark>Документация прошла экспертизу, и менять её без повторного согласования нельзя</mark>. <mark>Каким будет склад, известно до метра</mark>. <mark>Работы ведут генподрядчик и субподрядчики, их состав меняется по этапам</mark>. <mark>В компании давно работают по графикам и сметам</mark>.',
+    key: { req: 0, unc: 0, team: 0, reg: 0, cult: 0 },
+    right: 'classic',
+    diag: 'Все критерии в пользу классического подхода: требования утверждены, результат известен, рабочая группа меняется по этапам, строительные нормы жёсткие, компания привыкла к плану.',
+    fb: {
+      classic: { level: 'ok',   t: 'Проект утверждён, требования не изменятся, подрядчики меняются по этапам. Детальный график даёт здесь предсказуемость и контроль.' },
+      agile:   { level: 'bad',  t: 'Итерации нужны, когда результат уточняется по ходу. Здесь проект утверждён, а любое изменение требует повторной экспертизы.' },
+      hybrid:  { level: 'warn', t: 'Отдельные практики вроде доски задач не помешают. Но основа — классический план: требования стабильны, нормы строгие.' }
+    }
+  },
+  {
+    title: 'Онлайн-консультации в клинике',
+    text: 'Сеть клиник запускает онлайн-консультации врачей. <mark>Требования закона к хранению медицинских данных жёсткие и известны заранее</mark>. <mark>А какой интерфейс удобен пациентам и врачам, предстоит выяснить на пробных запусках</mark>. <mark>Юристы и служба безопасности работают отдельно от команды разработки</mark>. <mark>Опыт гибкой работы есть только у разработчиков</mark>.',
+    key: { req: 1, unc: 1, team: 1, reg: 1, cult: 1 },
+    right: 'hybrid',
+    diag: 'Критерии расходятся: требования к данным стабильны и жёстко регулируются, а интерфейс предстоит искать. Команд несколько, опыт гибкой работы — только у части.',
+    fb: {
+      classic: { level: 'warn', t: 'Для медицинских данных — да. Но удобный интерфейс придётся искать на пробных запусках, и детальный план на него устареет.' },
+      agile:   { level: 'warn', t: 'Для интерфейса — да. Но требования закона к данным не уточняются по ходу: их выполняют по плану и документируют.' },
+      hybrid:  { level: 'ok',   t: 'Регуляторную часть ведут по плану, интерфейс — итерациями с пробными запусками. Так каждая часть проекта получает свой подход.' }
+    }
+  },
+  {
+    title: 'Платёжная система банка',
+    text: 'Банк переводит систему расчётов на отечественную платформу. <mark>Функции остаются прежними, все требования известны заранее</mark>. <mark>Регулятор требует полную документацию для проверок</mark>. <mark>В проекте рабочая группа из шести подразделений, представители меняются</mark>. <mark>Часть ИТ-команд банка уже работает по Scrum, остальные — по плану</mark>.',
+    key: { req: 0, unc: 0, team: 0, reg: 0, cult: 1 },
+    right: 'classic',
+    diag: 'Почти все критерии в пользу классического подхода: функции прежние, требования известны, регулятор ждёт документацию, рабочая группа меняется. Культура смешанная, но одна она выбор не решает.',
+    fb: {
+      classic: { level: 'ok',   t: 'Требования известны и закреплены регулятором, нужна полная документация. То, что проект ИТ, не делает его гибким: решают критерии, а не отрасль.' },
+      agile:   { level: 'bad',  t: 'ИТ-отрасль и команды со Scrum — не повод. Требования здесь известны заранее и не изменятся, а регулятор ждёт полную документацию.' },
+      hybrid:  { level: 'warn', t: 'Опыт Scrum у части команд есть, но уточнять по ходу нечего: функции прежние. Гибрид добавит сложности без пользы.' }
+    }
+  }
+];
+
+var state = { screen: 'intro', i: 0, step: 1, answers: [] };
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+/* ─── Ответы ────────────────────────────────────────────── */
+
+function ans() {
+  return state.answers[state.i] || (state.answers[state.i] = { lv: {}, checked: false });
+}
+
+function rowLevel(c, a, id) {
+  var d = Math.abs(a.lv[id] - c.key[id]);
+  return d === 0 ? 'ok' : (d === 1 ? 'warn' : 'bad');
+}
+
+function diagLevel(c, a) {
+  var worst = 'ok';
+  for (var k = 0; k < CRITERIA.length; k++) {
+    var l = rowLevel(c, a, CRITERIA[k].id);
+    if (l === 'bad') return 'bad';
+    if (l === 'warn') worst = 'warn';
+  }
+  return worst;
+}
+
+function allSet(a) {
+  for (var k = 0; k < CRITERIA.length; k++) if (a.lv[CRITERIA[k].id] === undefined) return false;
+  return true;
+}
+
+/* ─── Блоки экрана ──────────────────────────────────────── */
+
+function segClass(id, v, a, c) {
+  var cls = a.lv[id] === v ? 'on' : '';
+  if (a.checked) {
+    if (a.lv[id] === v) cls += ' ' + rowLevel(c, a, id);
+    else if (c.key[id] === v) cls += ' right';
+  }
+  return cls;
+}
+
+function scalesHtml(c, a) {
+  var h = '<div class="scales">';
+  for (var k = 0; k < CRITERIA.length; k++) {
+    var cr = CRITERIA[k];
+    h += '<div class="scale"><div class="scale__head">' + cr.name + '</div>'
+      + '<div class="seg' + (a.checked ? ' seg--locked' : '') + '" id="seg-' + cr.id + '">';
+    for (var v = 0; v < 3; v++) {
+      h += '<button type="button" class="' + segClass(cr.id, v, a, c) + '" onclick="setLv(\'' + cr.id + '\',' + v + ')">' + cr.lv[v] + '</button>';
+    }
+    h += '</div></div>';
+  }
+  return h + '</div>';
+}
+
+function optClass(k, a, c) {
+  if (a.act === undefined) return 'card card--interactive opt';
+  var cls = 'card opt opt--locked';
+  var lvl = c.fb[APPROACHES[k].id].level;
+  if (lvl === 'ok') return cls + ' card--correct';
+  if (k === a.act) return cls + (lvl === 'warn' ? ' card--warning' : ' card--wrong');
+  return cls + ' card--dimmed';
+}
+
+function optionsHtml(c, a) {
+  var h = '<div class="options">';
+  for (var k = 0; k < APPROACHES.length; k++) {
+    var ap = APPROACHES[k];
+    h += '<div class="' + optClass(k, a, c) + '" data-opt="' + k + '" onclick="pick(' + k + ')">'
+      + '<div class="opt__name">' + ap.name + '</div><div class="opt__desc">' + ap.desc + '</div></div>';
+  }
+  return h + '</div>';
+}
+
+var FB_CLASS = { ok: 'feedback--success', warn: 'feedback--warning', bad: 'feedback--error' };
+
+function feedbackHtml(c, a) {
+  var level, head, text;
+  if (state.step === 1) {
+    if (!a.checked) return '<div class="hint">Отметьте все пять критериев и нажмите «Проверить» — здесь появится разбор.</div>';
+    level = diagLevel(c, a);
+    head = level === 'ok' ? 'Верно' : (level === 'warn' ? 'Допустимо, но точнее так' : 'Неверно · посмотрите на отмеченное в условии');
+    text = c.diag;
+  } else {
+    if (a.act === undefined) return '<div class="hint">Выберите подход — здесь появится разбор.</div>';
+    var f = c.fb[APPROACHES[a.act].id];
+    level = f.level;
+    var right = AGEN[c.right] + ' подход';
+    head = level === 'ok' ? 'Верно · ' + right : (level === 'warn' ? 'Допустимо, но лучше ' + right : 'Неверно · здесь лучше ' + right);
+    text = f.t;
+  }
+  return nb('<div class="feedback ' + FB_CLASS[level] + '">'
+    + '<div class="feedback__head">' + head + '</div>'
+    + '<div>' + text + '</div>'
+    + '</div>');
+}
+
+function progressHtml() {
+  var done = state.i * 2 + (state.step - 1);
+  return '<div class="progress">'
+    + '<div class="progress__meta">'
+    +   '<span class="progress__label">Проект</span>'
+    +   '<span class="progress__fraction"><em>' + (state.i + 1) + '</em> / ' + CASES.length + '</span>'
+    + '</div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + (done / (CASES.length * 2) * 100) + '%"></div></div>'
+    + '</div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  var rows = '';
+  for (var k = 0; k < CRITERIA.length; k++) rows += '<div class="crit"><b>' + (k + 1) + '</b><span>' + CRITERIA[k].name + '</span></div>';
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Какой подход<span>выбрать</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Четыре проекта. Сначала оцените каждый по пяти критериям со страницы, затем выберите подход: классический, гибкий или гибридный.</p>'
+    +   '<div class="card mt-md"><div class="crit-list">' + rows + '</div></div>'
+    +   '<div class="feedback feedback--info mt-md">Универсального подхода нет: выбор зависит от сочетания критериев, а не от отрасли или моды.</div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="start()">Начать →</button>'
+    + '</div>';
+}
+
+function renderQuestion() {
+  var c = CASES[state.i], a = ans();
+  var step1 = state.step === 1;
+  return '<div class="screen__body">'
+    +   progressHtml()
+    +   '<div class="mt-sm">'
+    +     '<div class="case-title">' + c.title + '</div>'
+    +     '<p class="case-text' + (a.checked ? ' is-revealed' : '') + '" id="case-text">' + c.text + '</p>'
+    +   '</div>'
+    +   '<div class="mt-md">'
+    +     '<div class="step-label">Шаг ' + state.step + ' из 2</div>'
+    +     '<div class="question-text">' + (step1 ? 'Оцените проект по критериям' : 'Какой подход подойдёт?') + '</div>'
+    +   '</div>'
+    +   '<div id="taskbox" class="mt-sm">' + (step1 ? scalesHtml(c, a) : optionsHtml(c, a)) + '</div>'
+    +   '<div id="fbbox" class="fb-zone mt-sm">' + feedbackHtml(c, a) + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button id="next-btn" class="btn btn--primary btn--full" onclick="primary()"' + (btnDisabled(a) ? ' disabled' : '') + '>' + btnText(a) + '</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+function btnText(a) {
+  if (state.step === 1) return a.checked ? 'Далее: выбор подхода →' : 'Проверить';
+  return state.i === CASES.length - 1 ? 'К итогам →' : 'Следующий проект →';
+}
+
+function btnDisabled(a) {
+  return state.step === 1 ? !allSet(a) : a.act === undefined;
+}
+
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function renderFinal() {
+  var rows = '', missD = [], missA = [];
+  for (var n = 0; n < CASES.length; n++) {
+    var c = CASES[n], a = state.answers[n];
+    var ld = diagLevel(c, a), la = c.fb[APPROACHES[a.act].id].level;
+    if (ld !== 'ok') missD.push(c.title.toLowerCase());
+    if (la !== 'ok') missA.push(c.title.toLowerCase());
+    rows += '<div class="sum-row">'
+      + '<div class="sum-row__name">' + c.title + '<small>Подход: ' + AGEN[c.right] + '</small></div>'
+      + '<span class="mark mark--' + ld + '">' + MARK[ld] + '</span>'
+      + '<span class="mark mark--' + la + '">' + MARK[la] + '</span>'
+      + '</div>';
+  }
+  var verdict = missD.length === 0
+    ? 'По критериям вы оцениваете проекты <b>уверенно</b>.'
+    : 'В оценке по критериям стоит ещё раз посмотреть: <b>' + missD.join(', ') + '</b>.';
+  verdict += ' ' + (missA.length === 0
+    ? 'И подход выбираете <b>точно</b>.'
+    : 'С выбором подхода расходятся проекты: <b>' + missA.join(', ') + '</b>.');
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Ваш разбор</h2>'
+    +   '<div class="divider"></div>'
+    +   '<div class="sum-head"><span>Проект</span><span>Критерии · подход</span></div>'
+    +   rows
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="legend-box">'
+    +     'Когда все критерии смотрят в одну сторону, выбор очевиден. Когда <strong>расходятся</strong> — например, часть требований жёстко регулируется, а часть предстоит искать, — помогает <strong>гибридный подход</strong>. А отрасль сама по себе ничего не решает: ИТ-проект со стабильными требованиями лучше вести <strong>по плану</strong>.'
+    +   '</div>'
+    +   '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render() {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'q') body = renderQuestion();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen anim-fade-up">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function start() {
+  state.screen = 'q';
+  state.i = 0;
+  state.step = 1;
+  state.answers = [];
+  render();
+}
+
+/* Выбор уровня обновляет только свою шкалу и кнопку: экран не вздрагивает */
+function setLv(id, v) {
+  var a = ans(), c = CASES[state.i];
+  if (a.checked) return;
+  a.lv[id] = v;
+  var btns = document.querySelectorAll('#seg-' + id + ' button');
+  for (var k = 0; k < btns.length; k++) btns[k].className = segClass(id, k, a, c);
+  document.getElementById('next-btn').disabled = !allSet(a);
+}
+
+function check() {
+  var a = ans(), c = CASES[state.i];
+  a.checked = true;
+  for (var n = 0; n < CRITERIA.length; n++) {
+    var id = CRITERIA[n].id;
+    document.getElementById('seg-' + id).className = 'seg seg--locked';
+    var btns = document.querySelectorAll('#seg-' + id + ' button');
+    for (var k = 0; k < btns.length; k++) btns[k].className = segClass(id, k, a, c);
+  }
+  document.getElementById('case-text').className = 'case-text is-revealed';
+  document.getElementById('fbbox').innerHTML = feedbackHtml(c, a);
+  document.getElementById('next-btn').textContent = btnText(a);
+  notifyHeight();
+}
+
+function pick(idx) {
+  var a = ans(), c = CASES[state.i];
+  if (a.act !== undefined) return;
+  a.act = idx;
+  var opts = document.querySelectorAll('#taskbox [data-opt]');
+  for (var k = 0; k < opts.length; k++) {
+    opts[k].className = optClass(k, a, c);
+    opts[k].onclick = null;
+  }
+  document.getElementById('fbbox').innerHTML = feedbackHtml(c, a);
+  document.getElementById('next-btn').disabled = false;
+  notifyHeight();
+}
+
+function primary() {
+  var a = ans();
+  if (state.step === 1 && !a.checked) { check(); return; }
+  if (state.step === 1) state.step = 2;
+  else if (state.i === CASES.length - 1) state.screen = 'final';
+  else { state.i++; state.step = 1; }
+  render();
+}
+
+function restart() {
+  state.screen = 'intro';
+  state.i = 0;
+  state.step = 1;
+  state.answers = [];
+  render();
+}
+
+render();
+</script>
+</body>
+</html>

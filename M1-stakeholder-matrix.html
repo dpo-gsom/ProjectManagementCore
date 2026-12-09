@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Кто влияет на фестиваль — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 1002px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .task-sub { font-size: 13px; color: var(--slate); line-height: 1.5; margin-top: 2px; }
+
+  /* ─── Лоток карточек ─── */
+  .tray { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 60px; }
+  .scard {
+    background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+    padding: 7px 10px; font-size: 12.5px; line-height: 1.4; color: var(--slate); cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .scard b { display: block; font-size: 13.5px; color: var(--dark); margin-bottom: 1px; }
+  .scard:hover { border-color: var(--dark); }
+  .scard.is-sel { border-color: var(--red); background: var(--sand); box-shadow: inset 3px 0 0 var(--red); }
+  .tray__done { grid-column: 1 / -1; font-size: 13px; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+
+  /* ─── Поле 2×2 ─── */
+  .field { display: grid; grid-template-columns: 22px 1fr 1fr; grid-template-rows: auto 1fr 1fr; gap: 6px; }
+  .axis-x { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); text-align: center; padding-bottom: 2px; }
+  .axis-y { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); text-align: center; }
+  .quad {
+    border: 1.5px dashed var(--border); border-radius: var(--radius-md); background: var(--white);
+    padding: 7px 8px 8px; min-height: 96px; display: flex; flex-direction: column; gap: 5px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .quad.is-target { cursor: pointer; border-color: var(--dark); border-style: solid; }
+  .quad.is-target:hover { background: var(--sand); }
+  .quad__name { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--dark); }
+  .quad__chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .quad__empty { font-size: 11.5px; color: var(--slate); font-style: italic; }
+  .chip {
+    font-family: var(--font-body); font-size: 12px; font-weight: 600; line-height: 1.2;
+    padding: 4px 9px; border-radius: 20px; border: 1.5px solid var(--dark); background: var(--dark); color: var(--white); cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chip.is-sel { background: var(--red); border-color: var(--red); }
+  .chip--ok  { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+  .chip--bad { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+  .chip.is-open { box-shadow: 0 0 0 2px var(--dark); }
+
+  /* ─── Варианты (шаги 2–3) ─── */
+  .who-box { background: var(--white); border-left: 3px solid var(--red); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding: 9px 13px; font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .who-box b { color: var(--dark); }
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 150px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+  .fb-note { font-size: 12.5px; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Итог ─── */
+  .strat { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .strat:last-child { border-bottom: none; }
+  .strat b { display: block; color: var(--dark); }
+  .strat__who { width: 150px; flex-shrink: 0; }
+  .strat__who small { display: block; font-size: 12px; }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1380px; }
+    .tray { grid-template-columns: 1fr; }
+    .field { grid-template-columns: 18px 1fr 1fr; }
+    .quad__name { font-size: 12.5px; }
+    .fb-zone { min-height: 239px; }
+    .strat { flex-direction: column; gap: 2px; }
+    .strat__who { width: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Кто влияет на фестиваль: матрица стейкхолдеров
+   Модуль 1 · «Определение заинтересованных сторон»
+   Кейс «Вкусный город», данные — из памятки
+   «Анализ стейкхолдеров проекта „Вкусный город“».
+   Шаг 1: разложить восемь стейкхолдеров по матрице
+          «знак интереса × степень влияния».
+   Шаги 2–3: выбрать стратегию для жителей и для посетителей.
+   ========================================================= */
+
+/* Квадранты: K — ключевые игроки, A — активные противники,
+   S — группа поддержки, C — контролируемые */
+var QUADS = {
+  K: { name: 'Ключевые игроки',     sign: '+', infl: 'Высокое' },
+  A: { name: 'Активные противники', sign: '−', infl: 'Высокое' },
+  S: { name: 'Группа поддержки',    sign: '+', infl: 'Среднее' },
+  C: { name: 'Контролируемые',      sign: '−', infl: 'Среднее' }
+};
+var Q_ORDER = ['K', 'A', 'S', 'C'];
+
+var ITEMS = [
+  { id: 0, name: 'Администрация города', q: 'K',
+    d: 'Заказчик: фестиваль входит в план культурных мероприятий. Даёт разрешение, площадку и бюджет.',
+    why: 'Интерес положительный: фестиваль закрывает план администрации. Влияние высокое: без неё нет ни площадки, ни бюджета.' },
+  { id: 1, name: 'Спонсоры', q: 'K',
+    d: 'Банк и производитель напитков. Ждут охвата аудитории и отдачи от вложений, обеспечивают финансовую устойчивость.',
+    why: 'Им важен охват и отдача от вложений, а от их денег зависит устойчивость проекта. Положительный интерес и высокое влияние.' },
+  { id: 2, name: 'Фуд-траки и кафе', q: 'S',
+    d: 'Хотят продаж и новых клиентов. На случай отказа есть список резервных участников.',
+    why: 'Интерес положительный — продажи. Но влияние среднее: любого участника можно заменить из резервного списка.' },
+  { id: 3, name: 'Посетители', q: 'K',
+    d: 'Хотят вкусно поесть и безопасно отдохнуть. Их число — главный критерий успеха проекта.',
+    why: 'Решений о проекте посетители не принимают, но влияние у них высокое: их число — главный критерий успеха. Интерес положительный.' },
+  { id: 4, name: 'Жители соседних домов', q: 'C',
+    d: 'Опасаются шума и мусора. Жалобами могут создать административные барьеры.',
+    why: 'Интерес отрицательный: шум и мусор. Влияние среднее — жалобы создают барьеры, но сами жители фестиваль не отменят. Задача — не дать им перейти в активные противники.' },
+  { id: 5, name: 'Команда проекта', q: 'K',
+    d: 'Хочет успешный кейс в портфолио и премию. Выполняет все работы — от концепции до уборки.',
+    why: 'Заинтересована в успехе и выполняет все работы. Внутренний ключевой игрок: без команды проекта нет.' },
+  { id: 6, name: 'Охрана, клининг, аренда техники', q: 'S',
+    d: 'Хотят выполнить контракт. На критичные позиции есть резервные поставщики.',
+    why: 'Коммерческий интерес в контракте. Влияние среднее: на критичные позиции есть замена.' },
+  { id: 7, name: 'СМИ и городские паблики', q: 'S',
+    d: 'Ищут интересный инфоповод. Формируют общественное мнение и дают бесплатный охват.',
+    why: 'Им нужен инфоповод, и они помогают охватом. Влияют на мнение, но решений о проекте не принимают.' }
+];
+
+var QUESTIONS = [
+  {
+    who: 'Жители соседних домов', group: 'контролируемые',
+    q: 'Что делать с жителями соседних домов?',
+    options: [
+      { t: 'Включить представителей жителей в оргкомитет и согласовывать с ними каждое решение по программе', level: 'warn',
+        fb: 'Максимальное вовлечение — стратегия для ключевых игроков. Жителям важно другое: чтобы их не потревожили. Согласование каждого решения затормозит проект.' },
+      { t: 'Заранее разослать объявления в чаты домов, установить правила по шуму и времени окончания, гарантировать вывоз мусора', level: 'ok',
+        fb: 'Для контролируемых — мониторинг и снижение рисков. Объявления, правила и уборка снимают причины жалоб и не дают жителям перейти в активные противники.' },
+      { t: 'Не тратить на них время: разрешение уже выдала администрация, а сами жители фестиваль не отменят', level: 'bad',
+        fb: 'Проигнорированные жители могут перейти в активные противники. Жалобы создадут барьеры уже для этого фестиваля, а следующий согласовать будет труднее.' }
+    ]
+  },
+  {
+    who: 'Посетители', group: 'ключевые игроки',
+    q: 'Что делать с посетителями?',
+    options: [
+      { t: 'Сосредоточиться на заказчике и спонсорах: летом в центральном парке посетители найдутся и без особых усилий', level: 'bad',
+        fb: 'Посетители — ключевой игрок: их число — главный критерий успеха. Рассчитывать, что они придут сами, — значит рисковать главным показателем проекта.' },
+      { t: 'Опубликовать анонс фестиваля в городских пабликах за неделю до события и на этом остановиться', level: 'warn',
+        fb: 'Информирование — стратегия для группы поддержки. Ключевым игрокам нужно максимальное вовлечение: широкая кампания, сервис и обратная связь.' },
+      { t: 'Запустить маркетинговую кампанию, обеспечить сервис и чистоту на площадке и собирать отзывы прямо в день фестиваля', level: 'ok',
+        fb: 'Для ключевых игроков — максимальное вовлечение. Кампания приводит людей, сервис и чистота оправдывают ожидания, а отзывы показывают, что улучшить.' }
+    ]
+  }
+];
+
+var state;
+
+function reset() {
+  state = { screen: 'intro', step: 1, place: {}, sel: null, checked: false, open: null, acts: [] };
+}
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+/* ─── Вспомогательные ───────────────────────────────────── */
+
+function placedCount() {
+  var n = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (state.place[k]) n++;
+  return n;
+}
+
+function isOk(id) { return state.place[id] === ITEMS[id].q; }
+
+function mistakes() {
+  var n = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (!isOk(k)) n++;
+  return n;
+}
+
+/* ─── Шаг 1: поле ───────────────────────────────────────── */
+
+function trayHtml() {
+  var h = '<div class="tray">', any = false;
+  for (var k = 0; k < ITEMS.length; k++) {
+    if (state.place[k]) continue;
+    any = true;
+    var it = ITEMS[k];
+    h += '<div class="scard' + (state.sel === k ? ' is-sel' : '') + '" onclick="selItem(' + k + ')"><b>' + it.name + '</b>' + it.d + '</div>';
+  }
+  if (!any) h += '<div class="tray__done">Все стейкхолдеры на поле. Карточку можно переложить: нажмите на неё и выберите другую группу.</div>';
+  return h + '</div>';
+}
+
+function chipHtml(k) {
+  var cls = 'chip';
+  if (state.checked) cls += isOk(k) ? ' chip--ok' : ' chip--bad';
+  else if (state.sel === k) cls += ' is-sel';
+  if (state.checked && state.open === k) cls += ' is-open';
+  return '<button type="button" class="' + cls + '" onclick="event.stopPropagation();chipClick(' + k + ')">' + ITEMS[k].name + '</button>';
+}
+
+function quadHtml(q) {
+  var chips = '';
+  for (var k = 0; k < ITEMS.length; k++) if (state.place[k] === q) chips += chipHtml(k);
+  var target = !state.checked && state.sel !== null;
+  var empty = state.checked && q === 'A' && !chips ? '<span class="quad__empty">В этом проекте таких нет</span>' : '';
+  return '<div class="quad' + (target ? ' is-target' : '') + '" onclick="putTo(\'' + q + '\')">'
+    + '<div class="quad__name">' + QUADS[q].name + '</div>'
+    + '<div class="quad__chips">' + chips + empty + '</div></div>';
+}
+
+function fieldHtml() {
+  return '<div class="field">'
+    + '<div></div><div class="axis-x">Интерес +</div><div class="axis-x">Интерес −</div>'
+    + '<div class="axis-y">Влияние высокое</div>' + quadHtml('K') + quadHtml('A')
+    + '<div class="axis-y">Влияние среднее</div>' + quadHtml('S') + quadHtml('C')
+    + '</div>';
+}
+
+function step1Fb() {
+  if (!state.checked) {
+    var hint = state.sel === null
+      ? 'Выберите карточку, затем нажмите на группу в матрице. Когда разложите все восемь, нажмите «Проверить».'
+      : 'Теперь нажмите на группу в матрице, куда отнести: <b>' + ITEMS[state.sel].name + '</b>.';
+    return '<div class="hint">' + hint + '</div>';
+  }
+  var it = ITEMS[state.open], ok = isOk(state.open);
+  var head = (ok ? 'Верно · ' : 'Неверно · ') + it.name + ' — ' + QUADS[it.q].name.toLowerCase();
+  return '<div class="fb-note">' + (mistakes() === 0 ? 'Всё разложено верно. ' : 'Ошибок: ' + mistakes() + '. ') + 'Нажмите на стейкхолдера в матрице, чтобы увидеть разбор.</div>'
+    + '<div class="feedback ' + (ok ? 'feedback--success' : 'feedback--error') + '">'
+    + '<div class="feedback__head">' + head + '</div><div>' + it.why + '</div></div>';
+}
+
+/* ─── Шаги 2–3: стратегия ───────────────────────────────── */
+
+function optClass(Q, k, act) {
+  if (act === undefined) return 'card card--interactive opt';
+  var cls = 'card opt opt--locked';
+  if (Q.options[k].level === 'ok') return cls + ' card--correct';
+  if (k === act) return cls + (Q.options[k].level === 'warn' ? ' card--warning' : ' card--wrong');
+  return cls + ' card--dimmed';
+}
+
+function stratFb(Q, act) {
+  if (act === undefined) return '<div class="hint">Выберите вариант — здесь появится разбор.</div>';
+  var o = Q.options[act];
+  var cls = { ok: 'feedback--success', warn: 'feedback--warning', bad: 'feedback--error' }[o.level];
+  var head = o.level === 'ok' ? 'Верно' : (o.level === 'warn' ? 'Допустимо, но не лучший вариант' : 'Неверно');
+  return '<div class="feedback ' + cls + '"><div class="feedback__head">' + head + '</div><div>' + o.fb + '</div></div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Кто влияет<span>на фестиваль</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Фестиваль уличной еды «Вкусный город»: Центральный парк, 15 июля, цель — 7000 посетителей. Разложите восемь стейкхолдеров проекта по матрице, а затем выберите стратегию для двух из них.</p>'
+    +   '<div class="card mt-md">'
+    +     '<div class="task-sub"><b>Знак интереса</b> — ждёт ли стейкхолдер от проекта пользы (+) или неудобств (−).</div>'
+    +     '<div class="task-sub mt-xs"><b>Степень влияния</b> — насколько от него зависит, состоится ли проект и будет ли успешным.</div>'
+    +   '</div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(1)">Начать →</button>'
+    + '</div>';
+}
+
+function progressHtml() {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">Шаг</span>'
+    + '<span class="progress__fraction"><em>' + state.step + '</em> / 3</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((state.step - 1) / 3 * 100) + '%"></div></div></div>';
+}
+
+function renderStep1() {
+  var all = placedCount() === ITEMS.length;
+  return '<div class="screen__body">'
+    +   progressHtml()
+    +   '<div class="mt-sm"><div class="question-text">Разложите стейкхолдеров по матрице</div></div>'
+    +   (state.checked ? '' : '<div class="mt-sm">' + trayHtml() + '</div>')
+    +   '<div class="mt-sm">' + fieldHtml() + '</div>'
+    +   '<div class="fb-zone mt-sm">' + step1Fb() + '</div>'
+    +   '<div class="nav-bar">'
+    +     (state.checked
+          ? '<button class="btn btn--primary btn--full" onclick="go(2)">Далее: стратегия →</button>'
+          : '<button class="btn btn--primary btn--full" onclick="check()"' + (all ? '' : ' disabled') + '>Проверить</button>')
+    +   '</div>'
+    + '</div>';
+}
+
+function renderStrat() {
+  var n = state.step - 2, Q = QUESTIONS[n], act = state.acts[n];
+  var it = null;
+  for (var k = 0; k < ITEMS.length; k++) if (ITEMS[k].name === Q.who) it = ITEMS[k];
+  var opts = '';
+  for (var j = 0; j < Q.options.length; j++) {
+    opts += '<div class="' + optClass(Q, j, act) + '" onclick="pick(' + j + ')">' + Q.options[j].t + '</div>';
+  }
+  return '<div class="screen__body">'
+    +   progressHtml()
+    +   '<div class="mt-sm"><div class="question-text">' + Q.q + '</div></div>'
+    +   '<div class="who-box mt-sm"><b>' + Q.who + '</b> — ' + Q.group + '. ' + it.d + '</div>'
+    +   '<div class="options mt-sm">' + opts + '</div>'
+    +   '<div class="fb-zone mt-sm">' + stratFb(Q, act) + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="go(' + (n === 0 ? 3 : '\'final\'') + ')"' + (act === undefined ? ' disabled' : '') + '>'
+    +       (n === 0 ? 'Далее →' : 'К итогам →') + '</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+function renderFinal() {
+  var m = mistakes(), sOk = 0;
+  for (var n = 0; n < QUESTIONS.length; n++) if (QUESTIONS[n].options[state.acts[n]].level === 'ok') sOk++;
+  var verdict = (m === 0 ? 'Стейкхолдеров по матрице вы разложили <b>верно</b>.' : 'В матрице ошибок: <b>' + m + '</b> — посмотрите разбор ещё раз.')
+    + ' ' + (sOk === 2 ? 'Стратегии выбираете <b>точно</b>.' : 'Со стратегией стоит вернуться к вопросам выше.');
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Стратегии по группам</h2>'
+    +   '<div class="divider"></div>'
+    +   '<div class="strat"><div class="strat__who"><b>Ключевые игроки</b><small>администрация, спонсоры, посетители, команда</small></div><div>Максимальное вовлечение: тесно сотрудничать, держать в курсе всех ключевых событий.</div></div>'
+    +   '<div class="strat"><div class="strat__who"><b>Группа поддержки</b><small>участники, подрядчики, СМИ</small></div><div>Поддерживать информированность, чтобы оставались лояльны и выполняли обязательства.</div></div>'
+    +   '<div class="strat"><div class="strat__who"><b>Контролируемые</b><small>жители соседних домов</small></div><div>Мониторинг и снижение рисков: не допустить перехода в активное сопротивление.</div></div>'
+    +   '<div class="strat"><div class="strat__who"><b>Активные противники</b><small>в этом проекте нет</small></div><div>Сюда перейдут жители, если их проигнорировать.</div></div>'
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--secondary" onclick="go(1)">← К матрице</button>'
+    +     '<button class="btn btn--primary" onclick="restart()">Пройти заново</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'final') body = renderFinal();
+  else body = state.step === 1 ? renderStep1() : renderStrat();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(to) {
+  if (to === 'final') state.screen = 'final';
+  else { state.screen = 'q'; state.step = to; }
+  render(true);
+}
+
+function selItem(k) {
+  state.sel = state.sel === k ? null : k;
+  render(false);
+}
+
+/* До проверки: нажатие на фишку в поле снова берёт её в руки.
+   После проверки: открывает разбор */
+function chipClick(k) {
+  if (state.checked) { state.open = k; render(false); return; }
+  state.sel = state.sel === k ? null : k;
+  render(false);
+}
+
+function putTo(q) {
+  if (state.checked || state.sel === null) return;
+  state.place[state.sel] = q;
+  state.sel = null;
+  /* Следующая карточка из лотка выбирается сама */
+  for (var k = 0; k < ITEMS.length; k++) if (!state.place[k]) { state.sel = k; break; }
+  render(false);
+}
+
+function check() {
+  state.checked = true;
+  state.sel = null;
+  state.open = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (!isOk(k)) { state.open = k; break; }
+  render(false);
+}
+
+function pick(j) {
+  var n = state.step - 2;
+  if (state.acts[n] !== undefined) return;
+  state.acts[n] = j;
+  render(false);
+}
+
+function restart() {
+  reset();
+  render(true);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

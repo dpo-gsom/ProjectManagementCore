@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Неделя на канбан-доске — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 877px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  .board-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .board-title { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--dark); }
+  .board-sub { font-size: 12.5px; color: var(--slate); }
+
+  /* ─── Доска ─── */
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .col {
+    background: var(--sand); border: 1.5px solid transparent; border-radius: var(--radius-md);
+    padding: 8px; min-height: 430px; display: flex; flex-direction: column; gap: 6px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .col.is-over { border-color: var(--dark); background: #E8E3D9; }
+  .col.is-full .col__limit { color: var(--red); }
+  .col__head { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 4px 4px; }
+  .col__name { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--dark); }
+  .col__limit { font-size: 11px; font-weight: 600; color: var(--slate); }
+  .col__empty { font-size: 12px; color: var(--slate); text-align: center; padding: 14px 6px; border: 1.5px dashed var(--border); border-radius: var(--radius-sm); }
+
+  .kcard {
+    background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+    padding: 8px 9px 7px; font-size: 13px; line-height: 1.4; color: var(--dark);
+    cursor: grab; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .kcard:active { cursor: grabbing; }
+  .kcard.is-dragging { opacity: 0.4; }
+  .kcard--done { color: var(--slate); }
+  .kcard--done .kcard__text { text-decoration: line-through; text-decoration-color: var(--border); }
+  .kcard--new { border-color: var(--red); }
+  .kcard__new { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--white); background: var(--red); border-radius: 3px; padding: 1px 5px; margin-bottom: 4px; }
+  .kcard__btns { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
+  .kbtn {
+    font-family: var(--font-body); font-size: 11px; font-weight: 600; color: var(--dark);
+    background: var(--cream); border: 1px solid var(--border); border-radius: 4px; padding: 3px 7px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .kbtn:hover { border-color: var(--dark); background: var(--sand); }
+  .kbtn--go { background: var(--dark); border-color: var(--dark); color: var(--white); }
+  .kbtn--go:hover { background: var(--red); border-color: var(--red); }
+
+  /* ─── Зона подсказок ─── */
+  .fb-zone { min-height: 124px; }
+
+  /* ─── Вводный экран ─── */
+  .rules { display: flex; flex-direction: column; gap: 8px; }
+  .rule { display: flex; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .rule b { font-family: var(--font-display); color: var(--red); width: 16px; flex-shrink: 0; font-size: 16px; }
+
+  /* ─── Итог ─── */
+  .sum-list { display: flex; flex-direction: column; }
+  .sum-item { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .sum-item:last-child { border-bottom: none; }
+  .sum-item span:first-child { width: 18px; flex-shrink: 0; font-weight: 700; }
+  .sum-item--done span:first-child { color: var(--green); }
+  .sum-item--left span:first-child { color: var(--amber); }
+  .sum-item--left { color: var(--slate); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1029px; }
+    .board { grid-template-columns: 1fr; }
+    .col { min-height: 0; }
+    .fb-zone { min-height: 170px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Неделя на канбан-доске
+   Модуль 1 · «Обзор проектных подходов»
+   Тренажёр без правильных ответов: учебные задачи недели
+   двигаются по доске «Бэклог → В работе → Готово».
+   Показывает три идеи канбана: приоритет сверху бэклога,
+   ограничение незавершённой работы (не больше двух задач),
+   новые задачи появляются в любой момент.
+   ========================================================= */
+
+var WIP = 2;
+var COLS = [
+  { id: 'b', name: 'Бэклог' },
+  { id: 'w', name: 'В работе' },
+  { id: 'd', name: 'Готово' }
+];
+
+/* Бэклог по приоритету: сверху — самое важное */
+var START_CARDS = [
+  'Скачать рабочую тетрадь',
+  'Пройти страницы первого модуля',
+  'Выбрать учебный проект и описать его в рабочей тетради',
+  'Подключиться к вебинару в четверг в 19:00',
+  'Составить матрицу стейкхолдеров своего проекта',
+  'Разработать устав проекта по шаблону'
+];
+/* Появляется после первой завершённой задачи */
+var EVENT_CARD = 'Прислать куратору вопросы к вебинару до среды';
+var MIN_DONE_FOR_FINAL = 4;
+
+var state;
+
+function reset() {
+  state = { screen: 'intro', cards: [], eventShown: false, msg: null, dragId: null };
+  for (var k = 0; k < START_CARDS.length; k++) state.cards.push({ id: k, t: START_CARDS[k], col: 'b' });
+}
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+/* ─── Подсказки ─────────────────────────────────────────── */
+
+var MSG = {
+  start: { cls: 'info', head: 'С чего начать', t: 'Возьмите в работу задачу с верха бэклога: там самые важные. Карточку можно перетащить мышью или нажать кнопку на ней.' },
+  taken: { cls: 'info', head: 'Задача в работе', t: 'Когда закончите — нажмите «Готово». Пока в работе меньше двух задач, можно взять ещё одну.' },
+  notTop: { cls: 'warning', head: 'Задача не с верха бэклога', t: 'В канбане самые важные задачи лежат сверху, их берут первыми. Можно и так, но проверьте, не ждёт ли более срочное.' },
+  wip: { cls: 'error', head: 'В работе уже две задачи', t: 'Канбан ограничивает незавершённую работу. Новую задачу берут, когда одна из текущих готова: так дела не копятся наполовину сделанными.' },
+  event: { cls: 'info', head: 'Новая задача', t: 'Куратор просит прислать вопросы к вебинару до среды. Задача встала вверху бэклога: в канбане новое можно добавить в любой момент, без перестройки всего плана.' },
+  done: { cls: 'success', head: 'Задача готова', t: 'Место в работе освободилось — можно брать следующую задачу с верха бэклога.' },
+  skip: { cls: 'warning', head: 'Сначала — в работу', t: 'Задача попадает в «Готово» из колонки «В работе». Так доска честно показывает, чем вы заняты прямо сейчас.' },
+  back: { cls: 'info', head: 'Задача вернулась в бэклог', t: 'Так бывает, если задачу пока нельзя сделать. Место в работе освободилось.' },
+  all: { cls: 'success', head: 'Все задачи недели готовы', t: 'Бэклог пуст, в работе ничего не осталось. Можно подвести итоги.' }
+};
+
+function msgHtml() {
+  var m = MSG[state.msg || 'start'];
+  return '<div class="feedback feedback--' + m.cls + '"><div class="feedback__head">' + m.head + '</div><div>' + m.t + '</div></div>';
+}
+
+/* ─── Доска ─────────────────────────────────────────────── */
+
+function count(col) {
+  var n = 0;
+  for (var k = 0; k < state.cards.length; k++) if (state.cards[k].col === col) n++;
+  return n;
+}
+
+function cardHtml(c) {
+  var btns = '';
+  if (c.col === 'b') btns = '<button class="kbtn kbtn--go" onclick="move(' + c.id + ',\'w\')">В работу →</button>';
+  if (c.col === 'w') btns = '<button class="kbtn" onclick="move(' + c.id + ',\'b\')">← Вернуть</button>'
+    + '<button class="kbtn kbtn--go" onclick="move(' + c.id + ',\'d\')">Готово ✓</button>';
+  return '<div class="kcard' + (c.col === 'd' ? ' kcard--done' : '') + (c.isNew && c.col === 'b' ? ' kcard--new' : '') + '"'
+    + (c.col === 'd' ? '' : ' draggable="true" ondragstart="dragStart(event,' + c.id + ')" ondragend="dragEnd(event)"') + '>'
+    + (c.isNew && c.col === 'b' ? '<span class="kcard__new">Новая</span>' : '')
+    + '<div class="kcard__text">' + c.t + '</div>'
+    + (btns ? '<div class="kcard__btns">' + btns + '</div>' : '')
+    + '</div>';
+}
+
+function colHtml(col) {
+  var items = '';
+  for (var k = 0; k < state.cards.length; k++) if (state.cards[k].col === col.id) items += cardHtml(state.cards[k]);
+  if (!items) items = '<div class="col__empty">' + (col.id === 'd' ? 'Сюда попадут готовые задачи' : col.id === 'w' ? 'Перетащите или нажмите «В работу»' : 'Бэклог пуст') + '</div>';
+  var limit = col.id === 'w' ? '<span class="col__limit">' + count('w') + ' / ' + WIP + '</span>'
+    : '<span class="col__limit">' + count(col.id) + '</span>';
+  return '<div class="col' + (col.id === 'w' && count('w') >= WIP ? ' is-full' : '') + '" data-col="' + col.id + '"'
+    + ' ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="drop(event,\'' + col.id + '\')">'
+    + '<div class="col__head"><span class="col__name">' + col.name + '</span>' + limit + '</div>'
+    + items + '</div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Неделя<span>на канбан-доске</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Ваш проект на эту неделю — первый модуль курса. Задачи уже лежат в бэклоге. Проведите их по доске от бэклога до колонки «Готово».</p>'
+    +   '<div class="card mt-md"><div class="rules">'
+    +     '<div class="rule"><b>1</b><span>Задачи в бэклоге стоят по приоритету: сверху — самые важные.</span></div>'
+    +     '<div class="rule"><b>2</b><span>В работе одновременно не больше двух задач — это ограничение незавершённой работы (WIP).</span></div>'
+    +     '<div class="rule"><b>3</b><span>Новые задачи могут появиться в любой момент.</span></div>'
+    +   '</div></div>'
+    +   '<div class="feedback feedback--info mt-md">Здесь нет правильных и неправильных ходов. Попробуйте, как работает доска.</div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(\'board\')">Открыть доску →</button>'
+    + '</div>';
+}
+
+function renderBoard() {
+  var done = count('d');
+  var cols = '';
+  for (var k = 0; k < COLS.length; k++) cols += colHtml(COLS[k]);
+  var canFinish = done >= MIN_DONE_FOR_FINAL;
+  var allDone = done === state.cards.length;
+  return '<div class="screen__body">'
+    +   '<div class="board-head"><div class="board-title">Модуль 1 · неделя</div>'
+    +   '<div class="board-sub">Готово: ' + done + ' из ' + state.cards.length + '</div></div>'
+    +   '<div class="board mt-sm">' + cols + '</div>'
+    +   '<div class="fb-zone mt-sm">' + msgHtml() + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="go(\'final\')"' + (canFinish ? '' : ' disabled') + '>'
+    +       (allDone ? 'Подвести итоги недели →' : canFinish ? 'Закончить неделю и подвести итоги →' : 'Итоги — после четырёх задач') + '</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+function renderFinal() {
+  var list = '', left = 0;
+  for (var k = 0; k < state.cards.length; k++) {
+    var c = state.cards[k], isDone = c.col === 'd';
+    if (!isDone) left++;
+    list += '<div class="sum-item sum-item--' + (isDone ? 'done' : 'left') + '"><span>' + (isDone ? '✓' : '→') + '</span><span>' + c.t + '</span></div>';
+  }
+  var verdict = left === 0
+    ? 'Все задачи недели <b>готовы</b>.'
+    : 'Не закрыто задач: <b>' + left + '</b>. Они остаются в бэклоге и переходят на следующую неделю — для канбана это обычное дело: доска показывает, где работа стоит.';
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Итоги недели</h2>'
+    +   '<div class="divider"></div>'
+    +   '<div class="sum-list">' + list + '</div>'
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="legend-box">'
+    +     '<span class="legend-tag">Итог</span>'
+    +     'Канбан не задаёт ролей и спринтов. Он делает работу <strong>видимой</strong> и держит три правила: самое важное — <strong>сверху бэклога</strong>, незавершённой работы — <strong>не больше лимита</strong>, новые задачи <strong>можно добавлять в любой момент</strong>. Поэтому канбан хорошо подходит для постоянного потока задач.'
+    +   '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--secondary" onclick="go(\'board\')">← К доске</button>'
+    +     '<button class="btn btn--primary" onclick="restart()">Пройти заново</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'board') body = renderBoard();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(screen) {
+  state.screen = screen;
+  render(true);
+}
+
+function find(id) {
+  for (var k = 0; k < state.cards.length; k++) if (state.cards[k].id === id) return k;
+  return -1;
+}
+
+function firstInBacklog() {
+  for (var k = 0; k < state.cards.length; k++) if (state.cards[k].col === 'b') return state.cards[k].id;
+  return null;
+}
+
+/* Перенос карточки: в «В работе» — с проверкой лимита.
+   Карточка уходит в конец новой колонки (в бэклог — наверх) */
+function move(id, to) {
+  var idx = find(id);
+  if (idx < 0) return;
+  var c = state.cards[idx];
+  if (c.col === to || c.col === 'd') return;
+  if (to === 'd' && c.col === 'b') { state.msg = 'skip'; render(false); return; }
+  if (to === 'w' && count('w') >= WIP) { state.msg = 'wip'; render(false); return; }
+  var wasTop = c.col === 'b' && firstInBacklog() === id;
+  var from = c.col;
+  state.cards.splice(idx, 1);
+  c.col = to;
+  if (to === 'b') state.cards.unshift(c); else state.cards.push(c);
+
+  if (to === 'w') state.msg = (from === 'b' && !wasTop) ? 'notTop' : 'taken';
+  if (to === 'b') state.msg = 'back';
+  if (to === 'd') {
+    state.msg = 'done';
+    if (!state.eventShown) {
+      state.eventShown = true;
+      state.cards.unshift({ id: 100, t: EVENT_CARD, col: 'b', isNew: true });
+      state.msg = 'event';
+    }
+    if (count('d') === state.cards.length) state.msg = 'all';
+  }
+  render(false);
+}
+
+/* ─── Перетаскивание мышью ──────────────────────────────── */
+
+function dragStart(e, id) {
+  state.dragId = id;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', String(id)); } catch (err) {}
+  e.currentTarget.className += ' is-dragging';
+}
+
+function dragEnd(e) {
+  e.currentTarget.className = e.currentTarget.className.replace(' is-dragging', '');
+  var cols = document.querySelectorAll('.col');
+  for (var k = 0; k < cols.length; k++) cols[k].className = cols[k].className.replace(' is-over', '');
+}
+
+function dragOver(e) {
+  e.preventDefault();
+  var el = e.currentTarget;
+  if (el.className.indexOf('is-over') < 0) el.className += ' is-over';
+}
+
+function dragLeave(e) {
+  var el = e.currentTarget;
+  if (!el.contains(e.relatedTarget)) el.className = el.className.replace(' is-over', '');
+}
+
+function drop(e, col) {
+  e.preventDefault();
+  if (state.dragId === null) return;
+  var id = state.dragId;
+  state.dragId = null;
+  move(id, col);
+}
+
+function restart() {
+  reset();
+  render(true);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

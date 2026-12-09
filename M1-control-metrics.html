@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Что показывает отчёт — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 670px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  .part-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Статус-отчёт ─── */
+  .report { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-md); padding: 4px 12px; }
+  .rrow {
+    display: grid; grid-template-columns: 1fr 70px 70px 64px 190px; gap: 8px; align-items: center;
+    padding: 7px 8px; margin: 0 -8px; border-radius: var(--radius-sm); border: 1.5px solid transparent;
+    font-size: 13px; color: var(--dark);
+  }
+  .rrow + .rrow { border-top-color: var(--sand); }
+  .rrow--head { font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--slate); padding-top: 9px; }
+  .rrow__num { text-align: right; font-variant-numeric: tabular-nums; }
+  .rrow__dev { text-align: right; font-variant-numeric: tabular-nums; color: var(--slate); }
+  .rrow.r-ok  { background: var(--green-bg); border-color: var(--green-border); cursor: pointer; }
+  .rrow.r-bad { background: var(--red-bg);   border-color: var(--red-border);   cursor: pointer; }
+  .rrow.is-open { border-color: var(--dark); box-shadow: 0 0 0 1px var(--dark); }
+  .rrow__why { font-size: 11px; font-weight: 600; color: var(--slate); text-align: right; }
+
+  .seg { display: flex; background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button {
+    flex: 1; border: none; border-left: 1px solid var(--border); background: none;
+    font-family: var(--font-body); font-size: 12px; color: var(--slate);
+    padding: 6px 4px; cursor: pointer; transition: background 0.15s, color 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .seg button:first-child { border-left: none; }
+  .seg button:hover { background: var(--sand); }
+  .seg button.on { background: var(--dark); color: var(--white); }
+  .tol { font-size: 12.5px; color: var(--slate); line-height: 1.5; }
+  .tol b { color: var(--dark); }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 127px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+  .fb-note { font-size: 12.5px; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Итог ─── */
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--dark); }
+  .sum-row:last-child { border-bottom: none; }
+  .sum-row__name { flex: 1; line-height: 1.35; }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red);   }
+  .rules { display: flex; flex-direction: column; gap: 5px; }
+  .rule { display: flex; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .rule b { font-family: var(--font-display); color: var(--red); width: 14px; flex-shrink: 0; }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1080px; }
+    .rrow { grid-template-columns: 1fr 1fr 1fr; gap: 4px 8px; }
+    .rrow__name { grid-column: 1 / -1; font-weight: 600; }
+    .rrow__num, .rrow__dev { text-align: left; }
+    .rrow__num::before { content: attr(data-l); display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--slate); }
+    .rrow__dev::before { content: 'Откл.'; display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--slate); }
+    .rrow__ctl { grid-column: 1 / -1; }
+    .rrow--head { display: none; }
+    .fb-zone { min-height: 217px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Что показывает отчёт: метрики, контроль и изменения
+   Модуль 1 · «Реализация проекта»
+   Часть 1. Три мини-кейса: какой показатель заранее покажет,
+            идёт ли проект к цели.
+   Часть 2. Статус-отчёт фестиваля: какие строки — отклонение,
+            требующее решения (допуск 10% от плана).
+   Часть 3. Запрос на изменение от заказчика.
+   ========================================================= */
+
+var CASES = [
+  {
+    title: 'Фестиваль уличной еды',
+    text: 'Главный показатель фестиваля — <b>не меньше 7000 посетителей</b>. До события шесть недель. Какой показатель уже сейчас подскажет, придут ли люди?',
+    options: [
+      { t: 'Число публикаций о фестивале в городских пабликах за неделю', level: 'bad',
+        fb: 'Это показатель активности команды, а не результата. Публикаций может быть много, а желающих прийти — мало.' },
+      { t: 'Число посетителей по данным счётчиков на входе в день фестиваля', level: 'warn',
+        fb: 'Показатель точный, но станет известен слишком поздно: в день фестиваля исправлять уже нечего.' },
+      { t: 'Число регистраций на сайте фестиваля по неделям в сравнении с планом', level: 'ok',
+        fb: 'Регистрации связаны с результатом, видны заранее и сравниваются с планом. Если отстают — есть время усилить рекламу.' }
+    ]
+  },
+  {
+    title: 'Система учёта клиентов',
+    text: 'Компания внедряет систему учёта клиентов. Цель — <b>через три месяца все 40 менеджеров по продажам ведут сделки в системе</b>. Как следить, что внедрение идёт к цели?',
+    options: [
+      { t: 'Число менеджеров, у которых система установлена и настроена', level: 'warn',
+        fb: 'Установка — необходимый шаг, но не результат. Система может стоять на компьютере, а сделки по-прежнему будут вести в таблицах.' },
+      { t: 'Доля менеджеров, которые за неделю внесли в систему хотя бы пять сделок', level: 'ok',
+        fb: 'Показатель описывает именно цель — работу в системе — и меняется каждую неделю. Видно, кто отстаёт и где нужна помощь.' },
+      { t: 'Число проведённых обучающих занятий по работе в системе', level: 'bad',
+        fb: 'Это показатель активности. Обучение могли провести полностью, но работать в системе менеджеры так и не начали.' }
+    ]
+  },
+  {
+    title: 'Ремонт филиала',
+    text: 'Банк ремонтирует филиал, <b>бюджет — 12 млн ₽</b>, работы идут третий месяц из пяти. Какой показатель покажет, укладывается ли проект в бюджет?',
+    options: [
+      { t: 'Расходы на сегодня по статьям в сравнении с планом расходов на эту дату', level: 'ok',
+        fb: 'Сравнение с планом на ту же дату сразу показывает отклонение и статью, где оно возникло.' },
+      { t: 'Остаток денег на счёте проекта: пока он положительный, всё в порядке', level: 'bad',
+        fb: 'Остаток не говорит, хватит ли его на оставшиеся работы. Деньги могут кончиться за месяц до финиша, когда исправлять поздно.' },
+      { t: 'Сколько потрачено с начала проекта, по статьям сметы', level: 'warn',
+        fb: 'Расход по статьям — полезные данные, но без сравнения с планом непонятно, много это или мало для третьего месяца.' }
+    ]
+  }
+];
+
+/* Статус-отчёт: dev — отклонение от плана в процентах; bad — выходит за допуск */
+var TOL = 10;
+var REPORT = [
+  { n: 'Договоры с участниками', plan: '24', fact: '23', dev: -4,
+    why: 'Отстаём на один договор — в пределах допуска. Решения не требуется, следим дальше.' },
+  { n: 'Регистрации посетителей', plan: '3000', fact: '2100', dev: -30,
+    why: 'Отставание на треть — главный сигнал отчёта. При таком темпе до 7000 посетителей не дотянуть: нужно решение по рекламе.' },
+  { n: 'Расходы на технику, млн ₽', plan: '1,20', fact: '1,25', dev: 4,
+    why: 'Перерасход 4% — в пределах допуска. Отмечаем, но решения не требуется.' },
+  { n: 'Расходы на рекламу, млн ₽', plan: '0,80', fact: '1,00', dev: 25,
+    why: 'Перерасход на четверть, а регистрации при этом отстают. Значит, деньги уходят в каналы, которые не работают, — их надо пересмотреть.' },
+  { n: 'Набрано волонтёров', plan: '60', fact: '57', dev: -5,
+    why: 'Не хватает трёх человек — в пределах допуска, их добирают в обычном режиме.' }
+];
+var REP_LV = ['В норме', 'Отклонение'];
+
+var CHANGE = {
+  text: 'На еженедельном совещании заказчик говорит: <b>«Давайте добавим детскую площадку с аниматорами — это же несложно»</b>. В уставе детской площадки нет.',
+  options: [
+    { t: 'Согласиться и сразу заказать аниматоров: просит заказчик, а сумма небольшая', level: 'bad',
+      fb: 'Изменение без оценки — частая причина перерасхода и срыва сроков. «Несложно» нужно проверить: площадка — это ещё место, охрана и уборка.' },
+    { t: 'Вежливо отказать: площадки нет в уставе, а утверждённый план менять нельзя', level: 'warn',
+      fb: 'Изменения в проекте неизбежны, и план можно менять. Но не по договорённости, а через процедуру: сначала оценка, потом решение.' },
+    { t: 'Оценить, как площадка повлияет на бюджет, сроки и план площадки, и вынести на согласование', level: 'ok',
+      fb: 'Это процедура управления изменениями: запрос → оценка влияния → согласование → внесение в план. Решение заказчик примет, зная цену.' }
+  ]
+};
+
+var state;
+
+function reset() {
+  state = { screen: 'intro', i: 0, acts: [], rep: {}, repChecked: false, open: null, change: undefined };
+}
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+var FB_CLASS = { ok: 'feedback--success', warn: 'feedback--warning', bad: 'feedback--error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+
+/* ─── Общие блоки ───────────────────────────────────────── */
+
+function progressHtml(step) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">Задание</span>'
+    + '<span class="progress__fraction"><em>' + step + '</em> / 5</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((step - 1) / 5 * 100) + '%"></div></div></div>';
+}
+
+function optClass(opts, k, act) {
+  if (act === undefined) return 'card card--interactive opt';
+  var cls = 'card opt opt--locked', lvl = opts[k].level;
+  if (lvl === 'ok') return cls + ' card--correct';
+  if (k === act) return cls + (lvl === 'warn' ? ' card--warning' : ' card--wrong');
+  return cls + ' card--dimmed';
+}
+
+function optionsHtml(opts, act) {
+  var h = '<div class="options">';
+  for (var k = 0; k < opts.length; k++) h += '<div class="' + optClass(opts, k, act) + '" onclick="pick(' + k + ')">' + opts[k].t + '</div>';
+  return h + '</div>';
+}
+
+function optFb(opts, act, hint) {
+  if (act === undefined) return '<div class="hint">' + hint + '</div>';
+  var o = opts[act];
+  return '<div class="feedback ' + FB_CLASS[o.level] + '"><div class="feedback__head">' + FB_HEAD[o.level] + '</div><div>' + o.fb + '</div></div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Что показывает<span>отчёт</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Контроль нужен, чтобы вовремя заметить отклонение от плана и принять решение. Три коротких кейса о выборе показателя, статус-отчёт фестиваля и запрос заказчика на изменение.</p>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(\'case\')">Начать →</button>'
+    + '</div>';
+}
+
+function renderCase() {
+  var c = CASES[state.i], act = state.acts[state.i];
+  return '<div class="screen__body">'
+    +   progressHtml(state.i + 1)
+    +   '<div class="mt-sm"><div class="part-label">Выбор показателя</div><div class="question-text">' + c.title + '</div></div>'
+    +   '<p class="case-text mt-xs">' + c.text + '</p>'
+    +   '<div class="mt-sm">' + optionsHtml(c.options, act) + '</div>'
+    +   '<div class="fb-zone mt-sm">' + optFb(c.options, act, 'Выберите показатель — здесь появится разбор.') + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="nextCase()"' + (act === undefined ? ' disabled' : '') + '>'
+    +       (state.i < CASES.length - 1 ? 'Следующий кейс →' : 'Далее: статус-отчёт →') + '</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+function repLevel(k) { return Math.abs(REPORT[k].dev) > TOL ? 1 : 0; }
+
+function repRowHtml(k) {
+  var r = REPORT[k], cls = 'rrow', ctl;
+  if (!state.repChecked) {
+    ctl = '<div class="seg">';
+    for (var v = 0; v < 2; v++) ctl += '<button type="button" class="' + (state.rep[k] === v ? 'on' : '') + '" onclick="setRep(' + k + ',' + v + ')">' + REP_LV[v] + '</button>';
+    ctl += '</div>';
+  } else {
+    var ok = state.rep[k] === repLevel(k);
+    cls += ok ? ' r-ok' : ' r-bad';
+    if (state.open === k) cls += ' is-open';
+    ctl = '<div class="rrow__why">' + REP_LV[state.rep[k]] + ' · ' + (state.open === k ? 'разбор ниже' : 'Почему? ›') + '</div>';
+  }
+  /* Отклонение показываем только после проверки: посчитать его — часть задания */
+  var dev = state.repChecked ? (r.dev > 0 ? '+' : r.dev < 0 ? '−' : '') + Math.abs(r.dev) + '%' : '?';
+  return '<div class="' + cls + '"' + (state.repChecked ? ' onclick="openRow(' + k + ')"' : '') + '>'
+    + '<div class="rrow__name">' + r.n + '</div>'
+    + '<div class="rrow__num" data-l="План">' + r.plan + '</div>'
+    + '<div class="rrow__num" data-l="Факт">' + r.fact + '</div>'
+    + '<div class="rrow__dev">' + dev + '</div>'
+    + '<div class="rrow__ctl">' + ctl + '</div></div>';
+}
+
+function repErrors() {
+  var n = 0;
+  for (var k = 0; k < REPORT.length; k++) if (state.rep[k] !== repLevel(k)) n++;
+  return n;
+}
+
+function repFb() {
+  if (!state.repChecked) return '<div class="hint">Отметьте каждую строку и нажмите «Проверить» — здесь появится разбор.</div>';
+  var k = state.open, ok = state.rep[k] === repLevel(k);
+  var head = (ok ? 'Верно · ' : 'Неверно · ') + (repLevel(k) ? 'отклонение, нужно решение' : 'в норме');
+  return '<div class="fb-note">' + (repErrors() === 0 ? 'Всё отмечено верно. ' : 'Ошибок: ' + repErrors() + '. ') + 'Нажмите на строку отчёта, чтобы увидеть разбор.</div>'
+    + '<div class="feedback ' + (ok ? 'feedback--success' : 'feedback--error') + '"><div class="feedback__head">' + head + '</div>'
+    + '<div><b>' + REPORT[k].n.replace(/, млн ₽$/, '') + '.</b> ' + REPORT[k].why + '</div></div>';
+}
+
+function renderReport() {
+  var rows = '<div class="rrow rrow--head"><div>Показатель</div><div class="rrow__num">План</div><div class="rrow__num">Факт</div><div class="rrow__dev">Откл.</div><div></div></div>';
+  for (var k = 0; k < REPORT.length; k++) rows += repRowHtml(k);
+  var all = true;
+  for (var j = 0; j < REPORT.length; j++) if (state.rep[j] === undefined) all = false;
+  return '<div class="screen__body">'
+    +   progressHtml(4)
+    +   '<div class="mt-sm"><div class="part-label">Статус-отчёт</div><div class="question-text">Фестиваль: шесть недель до события</div></div>'
+    +   '<p class="tol mt-xs">Руководитель проекта договорился с заказчиком: <b>отклонение больше 10% от плана</b> требует решения, остальное команда отслеживает сама. Сравните факт с планом и отметьте каждую строку.</p>'
+    +   '<div class="report mt-sm">' + rows + '</div>'
+    +   '<div class="fb-zone mt-sm">' + repFb() + '</div>'
+    +   '<div class="nav-bar">'
+    +     (state.repChecked
+          ? '<button class="btn btn--primary btn--full" onclick="go(\'change\')">Далее: запрос заказчика →</button>'
+          : '<button class="btn btn--primary btn--full" onclick="checkRep()"' + (all ? '' : ' disabled') + '>Проверить</button>')
+    +   '</div>'
+    + '</div>';
+}
+
+function renderChange() {
+  return '<div class="screen__body">'
+    +   progressHtml(5)
+    +   '<div class="mt-sm"><div class="part-label">Изменение</div><div class="question-text">Запрос заказчика</div></div>'
+    +   '<p class="case-text mt-xs">' + CHANGE.text + ' Что сделать руководителю проекта?</p>'
+    +   '<div class="mt-sm">' + optionsHtml(CHANGE.options, state.change) + '</div>'
+    +   '<div class="fb-zone mt-sm">' + optFb(CHANGE.options, state.change, 'Выберите ответ — здесь появится разбор.') + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--primary btn--full" onclick="go(\'final\')"' + (state.change === undefined ? ' disabled' : '') + '>К итогам →</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function renderFinal() {
+  var rows = '';
+  for (var n = 0; n < CASES.length; n++) {
+    var l = CASES[n].options[state.acts[n]].level;
+    rows += '<div class="sum-row"><span class="sum-row__name">Показатель: ' + CASES[n].title.toLowerCase() + '</span><span class="mark mark--' + l + '">' + MARK[l] + '</span></div>';
+  }
+  var re = repErrors(), lr = re === 0 ? 'ok' : 'bad';
+  rows += '<div class="sum-row"><span class="sum-row__name">Статус-отчёт' + (re ? ' · ошибок: ' + re : '') + '</span><span class="mark mark--' + lr + '">' + MARK[lr] + '</span></div>';
+  var lc = CHANGE.options[state.change].level;
+  rows += '<div class="sum-row"><span class="sum-row__name">Запрос на изменение</span><span class="mark mark--' + lc + '">' + MARK[lc] + '</span></div>';
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Ваш разбор</h2>'
+    +   '<div class="divider"></div>'
+    +   rows
+    +   '<div class="card mt-md"><div class="rules">'
+    +     '<div class="rule"><b>1</b><span>Хороший показатель описывает <b>результат</b>, а не активность команды.</span></div>'
+    +     '<div class="rule"><b>2</b><span>Он виден <b>заранее</b>, пока есть время исправить.</span></div>'
+    +     '<div class="rule"><b>3</b><span>Его сравнивают <b>с планом</b> на ту же дату и с допуском.</span></div>'
+    +   '</div></div>'
+    +   '<div class="legend-box">Изменения проходят процедуру: <strong>запрос → оценка влияния → согласование → внесение в план</strong>. Отчёт полезен, если по нему можно принять решение.</div>'
+    +   '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'case') body = renderCase();
+  else if (state.screen === 'report') body = renderReport();
+  else if (state.screen === 'change') body = renderChange();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(s) {
+  state.screen = s;
+  render(true);
+}
+
+function pick(k) {
+  if (state.screen === 'case') {
+    if (state.acts[state.i] !== undefined) return;
+    state.acts[state.i] = k;
+  } else {
+    if (state.change !== undefined) return;
+    state.change = k;
+  }
+  render(false);
+}
+
+function nextCase() {
+  if (state.i < CASES.length - 1) { state.i++; render(true); }
+  else go('report');
+}
+
+function setRep(k, v) {
+  if (state.repChecked) return;
+  state.rep[k] = v;
+  render(false);
+}
+
+function checkRep() {
+  state.repChecked = true;
+  state.open = 0;
+  for (var k = 0; k < REPORT.length; k++) if (state.rep[k] !== repLevel(k)) { state.open = k; break; }
+  render(false);
+}
+
+function openRow(k) {
+  state.open = k;
+  render(false);
+}
+
+function restart() {
+  reset();
+  render(true);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Что на каком этапе — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 879px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  /* ─── Карточки действий ─── */
+  .pool { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .acard {
+    background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+    padding: 7px 9px; font-size: 12.5px; line-height: 1.4; color: var(--dark); cursor: pointer;
+    transition: border-color 0.15s, background 0.15s; -webkit-tap-highlight-color: transparent;
+  }
+  .acard:hover { border-color: var(--dark); }
+  .acard.is-sel { border-color: var(--red); background: var(--sand); box-shadow: inset 3px 0 0 var(--red); }
+  .acard.is-dragging { opacity: 0.4; }
+  .pool__done { grid-column: 1 / -1; font-size: 13px; color: var(--slate); text-align: center; padding: 14px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+
+  /* ─── Лента этапов ─── */
+  .lane { display: flex; flex-direction: column; gap: 5px; }
+  .phase {
+    display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: stretch;
+    background: var(--sand); border: 1.5px solid transparent; border-radius: var(--radius-md); padding: 5px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .phase.is-target { cursor: pointer; border-color: var(--dark); }
+  .phase.is-target:hover, .phase.is-over { background: #E8E3D9; border-color: var(--dark); }
+  .phase__name { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 13.5px; font-weight: 700; color: var(--dark); line-height: 1.25; }
+  .phase__num { width: 22px; height: 22px; border-radius: 50%; background: var(--dark); color: var(--white); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .slots--one { grid-template-columns: 1fr; }
+  .slot {
+    min-height: 44px; border: 1.5px dashed var(--border); border-radius: var(--radius-sm); background: var(--cream);
+    font-size: 12px; line-height: 1.35; color: var(--dark); padding: 5px 8px; display: flex; align-items: center;
+  }
+  .slot--filled { border-style: solid; background: var(--white); cursor: pointer; }
+  .slot--filled.is-sel { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+  .slot--ok  { border-color: var(--green); background: var(--green-bg); }
+  .slot--bad { border-color: var(--red); background: var(--red-bg); }
+  .slot--ok, .slot--bad { cursor: pointer; }
+  .slot.is-open { box-shadow: 0 0 0 2px var(--dark); }
+  .slot__why { margin-left: auto; padding-left: 6px; font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--slate); }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 127px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+  .fb-note { font-size: 12.5px; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Итог ─── */
+  .sum-row { display: grid; grid-template-columns: 150px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row:last-child { border-bottom: none; }
+  .sum-row b { color: var(--dark); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1361px; }
+    .pool { grid-template-columns: 1fr 1fr; }
+    .phase { grid-template-columns: 1fr; gap: 5px; }
+    .phase__name { padding: 3px 4px 0; }
+    .fb-zone { min-height: 194px; }
+    .sum-row { grid-template-columns: 1fr; gap: 2px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Что на каком этапе: жизненный цикл проекта
+   Модуль 1 · «Жизненный цикл проекта»
+   Девять действий команды фестиваля «Вкусный город»
+   раскладываются по шести этапам. Число мест на этапе
+   подсказано: инициирование, завершение и ретроспектива — по
+   одному, остальные — по два.
+   ========================================================= */
+
+var PHASES = [
+  { id: 0, name: 'Инициирование', cap: 1, what: 'идея превращается в обоснованное предложение о запуске' },
+  { id: 1, name: 'Концепция',     cap: 2, what: 'цели, рамки, ограничения и устав проекта' },
+  { id: 2, name: 'Планирование',  cap: 2, what: 'детальный план: работы, график, ресурсы, смета' },
+  { id: 3, name: 'Реализация',    cap: 2, what: 'работы по плану, контроль и управление изменениями' },
+  { id: 4, name: 'Завершение',    cap: 1, what: 'сдача результата и закрытие обязательств' },
+  { id: 5, name: 'Ретроспектива', cap: 1, what: 'анализ опыта и выводы на будущее' }
+];
+
+/* Порядок в списке перемешан заранее */
+var ITEMS = [
+  { t: 'Узнать у подрядчиков цены на аренду тентов и сцены для сметы', p: 2,
+    why: 'Смета по статьям с ценами конкретных подрядчиков — работа планирования. В концепции бюджет оценивают укрупнённо.' },
+  { t: 'Подписать с администрацией акт приёмки и закрыть договоры с подрядчиками', p: 4,
+    why: 'Сдача результата заказчику и закрытие обязательств перед подрядчиками — содержание завершения.' },
+  { t: 'Сформулировать цель: не меньше 7000 посетителей и 30 участников', p: 1,
+    why: 'Измеримые цели формулируют в концепции: это то, ради чего проект запускают и по чему его потом примут.' },
+  { t: 'Согласовать с заказчиком вторую сцену и пересчитать бюджет', p: 3,
+    why: 'Это управление изменениями во время реализации: запрос оценили, согласовали и только потом внесли в план.' },
+  { t: 'Отдел культуры предлагает провести фестиваль и обосновывает, зачем он городу', p: 0,
+    why: 'Идея и обоснование потребности — инициирование. Проекта ещё нет, есть предложение его начать.' },
+  { t: 'Собрать команду и разобрать, почему клининг опоздал и что изменить в следующий раз', p: 5,
+    why: 'Разбор опыта с выводами на будущее — ретроспектива. Она смотрит не на результат, а на то, как работала команда.' },
+  { t: 'Расписать работы по неделям и назначить ответственного за каждую', p: 2,
+    why: 'График работ и назначение исполнителей — базовый план, результат планирования.' },
+  { t: 'Утвердить у администрации устав проекта', p: 1,
+    why: 'Устав — итог концепции: он официально подтверждает, что проект существует, и закрепляет цели, сроки и бюджет.' },
+  { t: 'Подписать договоры с фуд-траками и разослать им правила площадки', p: 3,
+    why: 'Договоры по уже утверждённому плану — работа реализации: команда выполняет то, что запланировала.' }
+];
+
+var state;
+
+function reset() {
+  state = { screen: 'intro', place: {}, sel: null, checked: false, open: null, msg: null, dragId: null };
+}
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+/* ─── Вспомогательные ───────────────────────────────────── */
+
+function inPhase(p) {
+  var arr = [];
+  for (var k = 0; k < ITEMS.length; k++) if (state.place[k] === p) arr.push(k);
+  return arr;
+}
+
+function placedCount() {
+  var n = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (state.place[k] !== undefined) n++;
+  return n;
+}
+
+function isOk(k) { return state.place[k] === ITEMS[k].p; }
+
+function mistakes() {
+  var n = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (!isOk(k)) n++;
+  return n;
+}
+
+/* ─── Блоки ─────────────────────────────────────────────── */
+
+function poolHtml() {
+  var h = '<div class="pool">', any = false;
+  for (var k = 0; k < ITEMS.length; k++) {
+    if (state.place[k] !== undefined) continue;
+    any = true;
+    h += '<div class="acard' + (state.sel === k ? ' is-sel' : '') + '" draggable="true"'
+      + ' ondragstart="dragStart(event,' + k + ')" ondragend="dragEnd(event)" onclick="selItem(' + k + ')">' + ITEMS[k].t + '</div>';
+  }
+  if (!any) h += '<div class="pool__done">Все действия разложены. Чтобы переложить карточку, нажмите на неё в ленте.</div>';
+  return h + '</div>';
+}
+
+function slotHtml(k) {
+  if (k === undefined) return '<div class="slot"></div>';
+  var cls = 'slot slot--filled';
+  if (state.checked) cls += isOk(k) ? ' slot--ok' : ' slot--bad';
+  else if (state.sel === k) cls += ' is-sel';
+  if (state.checked && state.open === k) cls += ' is-open';
+  var why = state.checked ? '<span class="slot__why">' + (state.open === k ? 'Разбор ниже' : 'Почему? ›') + '</span>' : '';
+  return '<div class="' + cls + '" onclick="event.stopPropagation();slotClick(' + k + ')"'
+    + (state.checked ? '' : ' draggable="true" ondragstart="dragStart(event,' + k + ')" ondragend="dragEnd(event)"') + '>'
+    + '<span>' + ITEMS[k].t + '</span>' + why + '</div>';
+}
+
+function laneHtml() {
+  var h = '<div class="lane">';
+  var target = !state.checked && state.sel !== null;
+  for (var p = 0; p < PHASES.length; p++) {
+    var ph = PHASES[p], arr = inPhase(p), slots = '';
+    for (var s = 0; s < ph.cap; s++) slots += slotHtml(arr[s]);
+    h += '<div class="phase' + (target ? ' is-target' : '') + '" onclick="putTo(' + p + ')"'
+      + (state.checked ? '' : ' ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="drop(event,' + p + ')"') + '>'
+      + '<div class="phase__name"><span class="phase__num">' + (p + 1) + '</span>' + ph.name + '</div>'
+      + '<div class="slots' + (ph.cap === 1 ? ' slots--one' : '') + '">' + slots + '</div></div>';
+  }
+  return h + '</div>';
+}
+
+function fbHtml() {
+  if (!state.checked) {
+    var t;
+    if (state.msg === 'full') t = 'На этапе «' + PHASES[state.msgPhase].name + '» мест больше нет. Сначала уберите оттуда карточку: нажмите на неё.';
+    else if (state.sel === null) t = 'Выберите действие, затем нажмите на этап — или перетащите карточку мышью. Когда разложите все девять, нажмите «Проверить».';
+    else t = 'Теперь нажмите на этап, к которому относится выбранное действие.';
+    return '<div class="hint">' + t + '</div>';
+  }
+  var it = ITEMS[state.open], ok = isOk(state.open), ph = PHASES[it.p];
+  return '<div class="fb-note">' + (mistakes() === 0 ? 'Всё разложено верно. ' : 'Ошибок: ' + mistakes() + ' из ' + ITEMS.length + '. ') + 'Нажмите на карточку в ленте, чтобы увидеть разбор.</div>'
+    + '<div class="feedback ' + (ok ? 'feedback--success' : 'feedback--error') + '">'
+    + '<div class="feedback__head">' + (ok ? 'Верно · ' : 'Неверно · это ') + ph.name.toLowerCase() + '</div>'
+    + '<div>' + it.why + '</div></div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  var rows = '';
+  for (var p = 0; p < PHASES.length; p++) rows += '<div class="sum-row"><b>' + (p + 1) + '. ' + PHASES[p].name + '</b><span>' + PHASES[p].what + '</span></div>';
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Что на каком<span>этапе</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">Девять действий команды фестиваля «Вкусный город». Разложите их по этапам жизненного цикла проекта. На инициирование, завершение и ретроспективу приходится по одному действию, на остальные этапы — по два.</p>'
+    +   '<div class="mt-sm">' + rows + '</div>'
+    +   '<button class="btn btn--primary btn--full mt-md" onclick="go(\'sort\')">Начать →</button>'
+    + '</div>';
+}
+
+function renderSort() {
+  var all = placedCount() === ITEMS.length;
+  return '<div class="screen__body">'
+    +   '<div class="question-text">Разложите действия по этапам</div>'
+    +   (state.checked ? '' : '<div class="mt-sm">' + poolHtml() + '</div>')
+    +   '<div class="mt-sm">' + laneHtml() + '</div>'
+    +   '<div class="fb-zone mt-sm">' + fbHtml() + '</div>'
+    +   '<div class="nav-bar">'
+    +     (state.checked
+          ? '<button class="btn btn--primary btn--full" onclick="go(\'final\')">К итогам →</button>'
+          : '<button class="btn btn--primary btn--full" onclick="check()"' + (all ? '' : ' disabled') + '>Проверить</button>')
+    +   '</div>'
+    + '</div>';
+}
+
+function renderFinal() {
+  var m = mistakes();
+  var rows = '';
+  for (var p = 0; p < PHASES.length; p++) {
+    var names = [];
+    for (var k = 0; k < ITEMS.length; k++) if (ITEMS[k].p === p) names.push(ITEMS[k].t);
+    rows += '<div class="sum-row"><b>' + PHASES[p].name + '</b><span>' + names.join('<br>') + '</span></div>';
+  }
+  var verdict = m === 0 ? 'Этапы жизненного цикла вы различаете <b>уверенно</b>.'
+    : 'Ошибок: <b>' + m + '</b> из ' + ITEMS.length + '. Чаще всего путают концепцию и планирование: в концепции оценки укрупнённые, в планировании — детальные.';
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Жизненный цикл фестиваля</h2>'
+    +   '<div class="divider"></div>'
+    +   rows
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="nav-bar">'
+    +     '<button class="btn btn--secondary" onclick="go(\'sort\')">← К ленте</button>'
+    +     '<button class="btn btn--primary" onclick="restart()">Пройти заново</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render(anim) {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'sort') body = renderSort();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML =
+    '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function go(s) {
+  state.screen = s;
+  render(true);
+}
+
+function selItem(k) {
+  state.sel = state.sel === k ? null : k;
+  state.msg = null;
+  render(false);
+}
+
+/* До проверки: нажатие на карточку в ленте возвращает её в список.
+   После проверки: открывает разбор */
+function slotClick(k) {
+  if (state.checked) { state.open = k; render(false); return; }
+  delete state.place[k];
+  state.sel = k;
+  state.msg = null;
+  render(false);
+}
+
+function place(k, p) {
+  if (state.checked) return;
+  if (state.place[k] === p) return;
+  if (inPhase(p).length >= PHASES[p].cap) { state.msg = 'full'; state.msgPhase = p; render(false); return; }
+  state.place[k] = p;
+  state.msg = null;
+  state.sel = null;
+  /* Следующая карточка из списка выбирается сама */
+  for (var j = 0; j < ITEMS.length; j++) if (state.place[j] === undefined) { state.sel = j; break; }
+  render(false);
+}
+
+function putTo(p) {
+  if (state.sel === null) return;
+  place(state.sel, p);
+}
+
+function check() {
+  state.checked = true;
+  state.sel = null;
+  state.msg = null;
+  state.open = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (!isOk(k)) { state.open = k; break; }
+  render(false);
+}
+
+/* ─── Перетаскивание мышью ──────────────────────────────── */
+
+function dragStart(e, k) {
+  state.dragId = k;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', String(k)); } catch (err) {}
+  e.currentTarget.className += ' is-dragging';
+}
+
+function dragEnd(e) {
+  e.currentTarget.className = e.currentTarget.className.replace(' is-dragging', '');
+  var ph = document.querySelectorAll('.phase');
+  for (var k = 0; k < ph.length; k++) ph[k].className = ph[k].className.replace(' is-over', '');
+}
+
+function dragOver(e) {
+  e.preventDefault();
+  var el = e.currentTarget;
+  if (el.className.indexOf('is-over') < 0) el.className += ' is-over';
+}
+
+function dragLeave(e) {
+  var el = e.currentTarget;
+  if (!el.contains(e.relatedTarget)) el.className = el.className.replace(' is-over', '');
+}
+
+function drop(e, p) {
+  e.preventDefault();
+  if (state.dragId === null) return;
+  var k = state.dragId;
+  state.dragId = null;
+  place(k, p);
+}
+
+function restart() {
+  reset();
+  render(true);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

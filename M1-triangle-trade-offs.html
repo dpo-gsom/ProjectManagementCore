@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Что можно уступить — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 845px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+
+  /* ─── Кейс ─── */
+  .case-title { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--dark); line-height: 1.25; margin-bottom: 6px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text mark { background: transparent; color: inherit; border-radius: 3px; transition: background 0.3s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .case-text.is-revealed mark { background: rgba(0, 59, 72, 0.09); }
+  .problem { margin-top: 10px; padding: 10px 14px; border-left: 3px solid var(--red); background: var(--white); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 14px; line-height: 1.55; color: var(--dark); }
+  .problem b { color: var(--red); }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+
+  /* ─── Матрица гибкости ─── */
+  .matrix { display: flex; flex-direction: column; gap: 8px; }
+  .m-row { display: flex; align-items: center; gap: 12px; }
+  .m-row__name { width: 104px; flex-shrink: 0; font-size: 14px; font-weight: 600; color: var(--dark); }
+  .seg { flex: 1; display: flex; background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button {
+    flex: 1; border: none; border-left: 1px solid var(--border); background: none;
+    font-family: var(--font-body); font-size: 13px; color: var(--slate);
+    padding: 9px 4px; cursor: pointer; transition: background 0.15s, color 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .seg button:first-child { border-left: none; }
+  .seg button:hover { background: var(--sand); }
+  .seg button.on { background: var(--dark); color: var(--white); }
+  .seg--locked button { cursor: default; pointer-events: none; }
+  .seg--locked button.on.ok   { background: var(--green-bg); color: var(--green); font-weight: 600; }
+  .seg--locked button.on.warn { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
+  .seg--locked button.on.bad  { background: var(--red-bg);   color: var(--red);   font-weight: 600; }
+  .seg--locked button.right   { box-shadow: inset 0 0 0 2px var(--green); color: var(--green); font-weight: 600; }
+
+  /* ─── Варианты решения ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Матрица-напоминание на шаге 2 ─── */
+  .recap { display: flex; flex-wrap: wrap; gap: 6px; }
+  .recap span { font-size: 12px; padding: 4px 10px; border-radius: 20px; background: var(--white); border: 1.5px solid var(--border); color: var(--slate); }
+  .recap span b { color: var(--dark); font-weight: 600; }
+
+  /* ─── Зона разбора ─── */
+  .fb-zone { min-height: 124px; }
+  .fb-zone .hint {
+    font-size: 13px; color: var(--slate); text-align: center;
+    padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md);
+  }
+
+  /* ─── Вводный экран ─── */
+  .lvl-list { display: flex; flex-direction: column; gap: 8px; }
+  .lvl { display: flex; gap: 12px; align-items: baseline; font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .lvl b { width: 92px; flex-shrink: 0; color: var(--dark); }
+
+  /* ─── Итог ─── */
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .sum-row:last-child { border-bottom: none; }
+  .sum-row__name { flex: 1; color: var(--dark); line-height: 1.35; }
+  .sum-row__name small { display: block; font-size: 12px; color: var(--slate); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red);   }
+  .sum-head { display: flex; gap: 10px; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); }
+  .sum-head span:first-child { flex: 1; }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1146px; }
+    .m-row { flex-direction: column; align-items: stretch; gap: 4px; }
+    .m-row__name { width: auto; }
+    .seg button { font-size: 12px; }
+    .fb-zone { min-height: 193px; }
+    .lvl { flex-direction: column; gap: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Что можно уступить: матрица гибкости ограничений
+   Модуль 1 · «Проектный треугольник»
+   Три проекта, в каждом два шага:
+   (1) заполнить матрицу: какой параметр жёсткий, умеренный, мягкий;
+   (2) выбрать решение проблемы, которое не ломает жёсткое ограничение
+   ========================================================= */
+
+var PARAMS = ['scope', 'time', 'cost'];
+var PNAME = { scope: 'Содержание', time: 'Сроки', cost: 'Затраты' };
+var PGEN = { scope: 'содержание', time: 'сроки', cost: 'затраты' };
+var LEVELS = ['Жёсткое', 'Умеренное', 'Мягкое'];
+var LV_LOWER = ['жёсткое', 'умеренное', 'мягкое'];
+
+/* key: 0 — жёсткое, 1 — умеренное, 2 — мягкое
+   В тексте <mark> — фразы, по которым это видно (подсвечиваются после проверки)
+   level у варианта: ok — верно, warn — допустимо, но не лучший, bad — неверно */
+var CASES = [
+  {
+    title: 'Стенд на выставке',
+    text: 'Производитель садовой техники готовит стенд к отраслевой выставке. <mark>Выставка открывается 12 марта, и перенести участие нельзя</mark>. <mark>На стенд выделили 1,2 млн ₽, директор готов добавить до 10%</mark>, если понадобится. <mark>Обязательно показать три новые модели газонокосилок. Зону тест-драйва придумали для эффекта, без неё можно обойтись</mark>.',
+    key: { scope: 2, time: 0, cost: 1 },
+    diag: 'Жёсткое ограничение — сроки: выставка не сдвинется. Затраты умеренные: можно добавить, но не больше 10%. Содержание мягкое: главное — три модели, а зона тест-драйва необязательна.',
+    problem: 'За три недели до выставки подрядчик предупредил: весь стенд вместе с зоной тест-драйва он сделает только к 15 марта, без зоны — к 10 марта. Другой подрядчик успеет всё к 10 марта, но обойдётся на 100 тыс. ₽ дороже.',
+    options: [
+      { t: 'Перейти к другому подрядчику: 100 тыс. ₽ — меньше 10%, которые готов добавить директор', level: 'warn',
+        fb: 'Срок сохранён, деньги в пределах допуска. Но вы тратите умеренный параметр, хотя есть мягкий: зона тест-драйва необязательна. Запас в 10% лучше оставить на непредвиденное.' },
+      { t: 'Оставить подрядчика и попросить у организаторов разрешения достроить зону тест-драйва в первые дни выставки', level: 'bad',
+        fb: 'Так вы жертвуете жёстким параметром: первые дни выставки стенд будет недостроен. Мягкий параметр здесь содержание — от зоны тест-драйва можно отказаться.' },
+      { t: 'Отказаться от зоны тест-драйва и получить основной стенд с тремя моделями у того же подрядчика к 10 марта', level: 'ok',
+        fb: 'Жёсткий срок соблюдён, бюджет не тронут. Уступили мягкий параметр — необязательную часть содержания.' }
+    ]
+  },
+  {
+    title: 'Кабинет робототехники',
+    text: 'Школа получила грант на ремонт и оборудование кабинета робототехники. <mark>Сумма гранта — 3 млн ₽, добавить денег неоткуда</mark>. <mark>В смете 12 комплектов оборудования, по условиям гранта нужно не меньше восьми</mark>. <mark>Отчитаться перед фондом нужно через полтора года. Занятия хотели начать в сентябре, но можно и в январе</mark>.',
+    key: { scope: 1, time: 2, cost: 0 },
+    diag: 'Жёсткое ограничение — затраты: сумма гранта фиксирована. Содержание умеренное: комплектов может быть меньше, но не меньше восьми. Сроки мягкие: до отчёта полтора года, начать занятия можно и в январе.',
+    problem: 'В июле подрядчик пересчитал смету: материалы подорожали, ремонт обойдётся на 400 тыс. ₽ дороже. Другой подрядчик готов сделать ремонт по прежней цене, но не раньше декабря.',
+    options: [
+      { t: 'Попросить фонд увеличить грант на 400 тыс. ₽ и сделать всё, как планировали, к сентябрю', level: 'bad',
+        fb: 'Сумма гранта — жёсткое ограничение: добавить денег неоткуда. Рассчитывать на то, что фонд её поменяет, нельзя.' },
+      { t: 'Перенести начало занятий на январь и сделать ремонт с другим подрядчиком по прежней цене', level: 'ok',
+        fb: 'Деньги в пределах гранта, все 12 комплектов сохранены. Уступили мягкий параметр — сроки: время на это есть.' },
+      { t: 'Купить девять комплектов вместо двенадцати и на сэкономленные деньги оплатить подорожание к сентябрю', level: 'warn',
+        fb: 'Условие гранта выполнено, бюджет не превышен. Но вы урезали умеренный параметр, хотя мягкий срок позволял сохранить все 12 комплектов.' }
+    ]
+  },
+  {
+    title: 'Мобильное приложение банка',
+    text: 'Региональный банк обновляет мобильное приложение. <mark>Все требования регулятора к защите данных клиентов обязательны: без них приложение не допустят к работе</mark>. <mark>Запуск наметили на 1 октября, но клиенты пользуются старой версией, и жёсткой даты нет</mark>. <mark>Правление может добавить денег, если увидит обоснование</mark>.',
+    key: { scope: 0, time: 2, cost: 1 },
+    diag: 'Жёсткое ограничение — содержание: требования регулятора обязательны. Затраты умеренные: добавить можно, но с обоснованием. Сроки мягкие: старая версия работает, дата 1 октября — внутренний ориентир.',
+    problem: 'За месяц до запуска проверка безопасности нашла уязвимости. Своя команда исправит их за шесть недель. Внешние специалисты помогут успеть к 1 октября, но это плюс 15% к бюджету.',
+    options: [
+      { t: 'Запуститься 1 октября, а уязвимости закрыть обновлением в ноябре', level: 'bad',
+        fb: 'Так вы жертвуете жёстким параметром: без выполненных требований регулятора приложение не допустят к работе, а данные клиентов будут под угрозой.' },
+      { t: 'Сдвинуть запуск на середину ноября и исправить уязвимости своей командой', level: 'ok',
+        fb: 'Требования регулятора выполнены, бюджет не тронут. Уступили мягкий параметр — сроки: клиенты пока пользуются старой версией.' },
+      { t: 'Привлечь внешних специалистов за 15% бюджета и запуститься 1 октября', level: 'warn',
+        fb: 'Требования выполнены, но за счёт умеренного параметра — денег, которые придётся обосновывать перед правлением. А обосновать трудно: дата 1 октября ни к чему не обязывает.' }
+    ]
+  }
+];
+
+var state = { screen: 'intro', i: 0, step: 1, answers: [] };
+
+/* ─── Типографика: неразрывные пробелы ─────────────────── */
+
+function nb(s) {
+  for (var k = 0; k < 2; k++) s = s.replace(/(^|[\s>(«"])([а-яёА-ЯЁ]{1,2}) /g, '$1$2 ');
+  return s.replace(/ — /g, ' — ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1 ');
+}
+
+/* ─── Ответы ────────────────────────────────────────────── */
+
+function ans() {
+  return state.answers[state.i] || (state.answers[state.i] = { lv: {}, checked: false });
+}
+
+/* Ошибка в жёстком параметре — красная, перепутаны умеренный и мягкий — жёлтая */
+function rowLevel(c, a, p) {
+  if (a.lv[p] === c.key[p]) return 'ok';
+  return (a.lv[p] === 0 || c.key[p] === 0) ? 'bad' : 'warn';
+}
+
+function matrixLevel(c, a) {
+  var worst = 'ok';
+  for (var k = 0; k < PARAMS.length; k++) {
+    var l = rowLevel(c, a, PARAMS[k]);
+    if (l === 'bad') return 'bad';
+    if (l === 'warn') worst = 'warn';
+  }
+  return worst;
+}
+
+function allSet(a) {
+  for (var k = 0; k < PARAMS.length; k++) if (a.lv[PARAMS[k]] === undefined) return false;
+  return true;
+}
+
+function hardOf(c) {
+  for (var k = 0; k < PARAMS.length; k++) if (c.key[PARAMS[k]] === 0) return PARAMS[k];
+}
+
+/* ─── Блоки экрана ──────────────────────────────────────── */
+
+function segClass(p, v, a, c) {
+  var cls = a.lv[p] === v ? 'on' : '';
+  if (a.checked) {
+    if (a.lv[p] === v) cls += ' ' + rowLevel(c, a, p);
+    else if (c.key[p] === v) cls += ' right';
+  }
+  return cls;
+}
+
+function matrixHtml(c, a) {
+  var h = '<div class="matrix">';
+  for (var k = 0; k < PARAMS.length; k++) {
+    var p = PARAMS[k];
+    h += '<div class="m-row"><div class="m-row__name">' + PNAME[p] + '</div>'
+      + '<div class="seg' + (a.checked ? ' seg--locked' : '') + '" id="seg-' + p + '">';
+    for (var v = 0; v < 3; v++) {
+      h += '<button type="button" class="' + segClass(p, v, a, c) + '" onclick="setLv(\'' + p + '\',' + v + ')">' + LEVELS[v] + '</button>';
+    }
+    h += '</div></div>';
+  }
+  return h + '</div>';
+}
+
+function recapHtml(c) {
+  var h = '<div class="recap">';
+  for (var k = 0; k < PARAMS.length; k++) {
+    var p = PARAMS[k];
+    h += '<span>' + PNAME[p] + ': <b>' + LV_LOWER[c.key[p]] + '</b></span>';
+  }
+  return h + '</div>';
+}
+
+function optClass(k, a, c) {
+  if (a.act === undefined) return 'card card--interactive opt';
+  var cls = 'card opt opt--locked';
+  if (c.options[k].level === 'ok') return cls + ' card--correct';
+  if (k === a.act) return cls + (c.options[k].level === 'warn' ? ' card--warning' : ' card--wrong');
+  return cls + ' card--dimmed';
+}
+
+function optionsHtml(c, a) {
+  var h = '<div class="options">';
+  for (var k = 0; k < c.options.length; k++) {
+    h += '<div class="' + optClass(k, a, c) + '" data-opt="' + k + '" onclick="pick(' + k + ')">' + c.options[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+var FB_CLASS = { ok: 'feedback--success', warn: 'feedback--warning', bad: 'feedback--error' };
+
+function feedbackHtml(c, a) {
+  var level, head, text;
+  var hard = 'жёсткое — ' + PGEN[hardOf(c)];
+  if (state.step === 1) {
+    if (!a.checked) return '<div class="hint">Отметьте все три параметра и нажмите «Проверить» — здесь появится разбор.</div>';
+    level = matrixLevel(c, a);
+    head = level === 'ok' ? 'Верно · ' + hard : (level === 'warn' ? 'Допустимо, но точнее так' : 'Неверно · ' + hard);
+    text = c.diag;
+  } else {
+    if (a.act === undefined) return '<div class="hint">Выберите решение — здесь появится разбор.</div>';
+    var o = c.options[a.act];
+    level = o.level;
+    head = level === 'ok' ? 'Верно · уступили мягкий параметр' : (level === 'warn' ? 'Допустимо, но не лучший вариант' : 'Неверно · нарушено жёсткое ограничение');
+    text = o.fb;
+  }
+  return nb('<div class="feedback ' + FB_CLASS[level] + '">'
+    + '<div class="feedback__head">' + head + '</div>'
+    + '<div>' + text + '</div>'
+    + '</div>');
+}
+
+function progressHtml() {
+  var done = state.i * 2 + (state.step - 1);
+  return '<div class="progress">'
+    + '<div class="progress__meta">'
+    +   '<span class="progress__label">Проект</span>'
+    +   '<span class="progress__fraction"><em>' + (state.i + 1) + '</em> / ' + CASES.length + '</span>'
+    + '</div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + (done / (CASES.length * 2) * 100) + '%"></div></div>'
+    + '</div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function renderIntro() {
+  return '<div class="screen__body">'
+    +   '<h1 class="page-title">Что можно<span>уступить</span></h1>'
+    +   '<div class="divider"></div>'
+    +   '<p class="lead-text">В трёх проектах заполните матрицу гибкости: какой из параметров треугольника жёсткий, а какие можно менять. Затем в каждом проекте случится проблема — выберите решение.</p>'
+    +   '<div class="card mt-md"><div class="lvl-list">'
+    +     '<div class="lvl"><b>Жёсткое</b><span>менять нельзя, иначе проект теряет смысл</span></div>'
+    +     '<div class="lvl"><b>Умеренное</b><span>можно менять в оговорённых пределах</span></div>'
+    +     '<div class="lvl"><b>Мягкое</b><span>можно уступить первым, когда что-то идёт не так</span></div>'
+    +   '</div></div>'
+    +   '<div class="feedback feedback--info mt-md">Ответ ищите в условиях проекта: в каждом описании есть подсказки, что можно менять, а что нет.</div>'
+    + '</div>'
+    + '<button class="btn btn--primary btn--full mt-md" onclick="start()">Начать →</button>';
+}
+
+function renderQuestion() {
+  var c = CASES[state.i], a = ans();
+  var step1 = state.step === 1;
+  return '<div class="screen__body">'
+    +   progressHtml()
+    +   '<div class="mt-sm">'
+    +     '<div class="case-title">' + c.title + '</div>'
+    +     '<p class="case-text' + (a.checked ? ' is-revealed' : '') + '" id="case-text">' + c.text + '</p>'
+    +     (step1 ? '' : '<div class="problem"><b>Проблема.</b> ' + c.problem + '</div>')
+    +   '</div>'
+    +   '<div class="mt-md">'
+    +     '<div class="step-label">Шаг ' + state.step + ' из 2</div>'
+    +     '<div class="question-text">' + (step1 ? 'Заполните матрицу гибкости' : 'Какое решение выбрать?') + '</div>'
+    +   '</div>'
+    +   '<div id="taskbox" class="mt-sm">' + (step1 ? matrixHtml(c, a) : recapHtml(c) + '<div class="mt-sm">' + optionsHtml(c, a) + '</div>') + '</div>'
+    +   '<div id="fbbox" class="fb-zone mt-sm">' + feedbackHtml(c, a) + '</div>'
+    +   '<div class="nav-bar">'
+    +     '<button id="next-btn" class="btn btn--primary btn--full" onclick="primary()"' + (btnDisabled(a) ? ' disabled' : '') + '>' + btnText(a) + '</button>'
+    +   '</div>'
+    + '</div>';
+}
+
+function btnText(a) {
+  if (state.step === 1) return a.checked ? 'Далее: проблема →' : 'Проверить';
+  return state.i === CASES.length - 1 ? 'К итогам →' : 'Следующий проект →';
+}
+
+function btnDisabled(a) {
+  return state.step === 1 ? !allSet(a) : a.act === undefined;
+}
+
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function renderFinal() {
+  var rows = '', missM = [], missD = [];
+  for (var n = 0; n < CASES.length; n++) {
+    var c = CASES[n], a = state.answers[n];
+    var lm = matrixLevel(c, a), ld = c.options[a.act].level;
+    if (lm !== 'ok') missM.push(c.title.toLowerCase());
+    if (ld !== 'ok') missD.push(c.title.toLowerCase());
+    rows += '<div class="sum-row">'
+      + '<div class="sum-row__name">' + c.title + '<small>Жёсткое ограничение: ' + PGEN[hardOf(c)] + '</small></div>'
+      + '<span class="mark mark--' + lm + '">' + MARK[lm] + '</span>'
+      + '<span class="mark mark--' + ld + '">' + MARK[ld] + '</span>'
+      + '</div>';
+  }
+  var verdict = missM.length === 0
+    ? 'Жёсткие и гибкие параметры вы различаете <b>уверенно</b>.'
+    : 'В матрице стоит ещё раз посмотреть на проекты: <b>' + missM.join(', ') + '</b>.';
+  verdict += ' ' + (missD.length === 0
+    ? 'И в трудной ситуации уступаете <b>то, что можно</b>.'
+    : 'С выбором решения расходятся проекты: <b>' + missD.join(', ') + '</b>.');
+  return '<div class="screen__body">'
+    +   '<h2 class="section-title">Ваш разбор</h2>'
+    +   '<div class="divider"></div>'
+    +   '<div class="sum-head"><span>Проект</span><span>Матрица · решение</span></div>'
+    +   rows
+    +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
+    +   '<div class="legend-box">'
+    +     '<span class="legend-tag">Итог</span>'
+    +     'В каждом проекте сроки, затраты и содержание связаны: изменить один параметр без последствий для других нельзя. Когда что-то идёт не так, <strong>сначала уступайте мягкий параметр, потом умеренный</strong>, а жёсткий не трогайте. Поэтому матрицу гибкости заполняют <strong>в самом начале проекта</strong>, а не в момент проблемы.'
+    +   '</div>'
+    +   '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'
+    + '</div>';
+}
+
+/* ─── Управление ────────────────────────────────────────── */
+
+function render() {
+  var body;
+  if (state.screen === 'intro') body = renderIntro();
+  else if (state.screen === 'q') body = renderQuestion();
+  else body = renderFinal();
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen anim-fade-up">' + nb(body) + '</div>';
+  notifyHeight();
+}
+
+function start() {
+  state.screen = 'q';
+  state.i = 0;
+  state.step = 1;
+  state.answers = [];
+  render();
+}
+
+/* Выбор уровня обновляет только свою строку и кнопку: экран не вздрагивает */
+function setLv(p, v) {
+  var a = ans(), c = CASES[state.i];
+  if (a.checked) return;
+  a.lv[p] = v;
+  var btns = document.querySelectorAll('#seg-' + p + ' button');
+  for (var k = 0; k < btns.length; k++) btns[k].className = segClass(p, k, a, c);
+  document.getElementById('next-btn').disabled = !allSet(a);
+}
+
+/* Проверка: красим строки матрицы и подсвечиваем подсказки в условии */
+function check() {
+  var a = ans(), c = CASES[state.i];
+  a.checked = true;
+  for (var n = 0; n < PARAMS.length; n++) {
+    var p = PARAMS[n];
+    document.getElementById('seg-' + p).className = 'seg seg--locked';
+    var btns = document.querySelectorAll('#seg-' + p + ' button');
+    for (var k = 0; k < btns.length; k++) btns[k].className = segClass(p, k, a, c);
+  }
+  document.getElementById('case-text').className = 'case-text is-revealed';
+  document.getElementById('fbbox').innerHTML = feedbackHtml(c, a);
+  document.getElementById('next-btn').textContent = btnText(a);
+  notifyHeight();
+}
+
+function pick(idx) {
+  var a = ans(), c = CASES[state.i];
+  if (a.act !== undefined) return;
+  a.act = idx;
+  var opts = document.querySelectorAll('#taskbox [data-opt]');
+  for (var k = 0; k < opts.length; k++) {
+    opts[k].className = optClass(k, a, c);
+    opts[k].onclick = null;
+  }
+  document.getElementById('fbbox').innerHTML = feedbackHtml(c, a);
+  document.getElementById('next-btn').disabled = false;
+  notifyHeight();
+}
+
+function primary() {
+  var a = ans();
+  if (state.step === 1 && !a.checked) { check(); return; }
+  if (state.step === 1) state.step = 2;
+  else if (state.i === CASES.length - 1) state.screen = 'final';
+  else { state.i++; state.step = 1; }
+  render();
+}
+
+function restart() {
+  state.screen = 'intro';
+  state.i = 0;
+  state.step = 1;
+  state.answers = [];
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
