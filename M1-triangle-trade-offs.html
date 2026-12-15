@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="styles.css">
 <style>
   /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
-  .screen { min-height: 845px; }
+  .screen { min-height: 848px; }
   /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
   .screen__body { display: flex; flex-direction: column; }
 
@@ -65,7 +65,7 @@
   /* ─── Итог ─── */
   .sum-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
   .sum-row:last-child { border-bottom: none; }
-  .sum-row__name { flex: 1; color: var(--dark); line-height: 1.35; }
+  .sum-row__name { flex: 1; color: var(--dark); line-height: 1.35; font-weight: 600; }
   .sum-row__name small { display: block; font-size: 12px; color: var(--slate); }
   .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
   .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
@@ -73,6 +73,13 @@
   .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red);   }
   .sum-head { display: flex; gap: 10px; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); }
   .sum-head span:first-child { flex: 1; }
+  .sum-row { border-bottom: none; padding-bottom: 2px; }
+  .sum-why { padding: 0 0 10px; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 1.5; color: var(--slate); }
+  .sum-why p + p { margin-top: 4px; }
+  .sum-why b { color: var(--dark); }
+  .steps { display: flex; flex-direction: column; gap: 6px; }
+  .step { display: flex; gap: 10px; font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .step b { font-family: var(--font-display); color: var(--red); width: 14px; flex-shrink: 0; }
   .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
   .sum-verdict b { color: var(--dark); }
 
@@ -287,7 +294,11 @@ function renderIntro() {
   return '<div class="screen__body">'
     +   '<h1 class="page-title">Что можно<span>уступить</span></h1>'
     +   '<div class="divider"></div>'
-    +   '<p class="lead-text">В трёх проектах заполните матрицу гибкости: какой из параметров треугольника жёсткий, а какие можно менять. Затем в каждом проекте случится проблема — выберите решение.</p>'
+    +   '<p class="lead-text">Три проекта, в каждом — два шага:</p>'
+    +   '<div class="steps mt-xs">'
+    +     '<div class="step"><b>1</b><span>Заполните матрицу гибкости: какой параметр треугольника жёсткий, а какие можно менять.</span></div>'
+    +     '<div class="step"><b>2</b><span>В проекте возникнет трудность. Выберите решение с учётом матрицы.</span></div>'
+    +   '</div>'
     +   '<div class="card mt-md"><div class="lvl-list">'
     +     '<div class="lvl"><b>Жёсткое</b><span>менять нельзя, иначе проект теряет смысл</span></div>'
     +     '<div class="lvl"><b>Умеренное</b><span>можно менять в оговорённых пределах</span></div>'
@@ -331,6 +342,10 @@ function btnDisabled(a) {
 
 var MARK = { ok: '✓', warn: '~', bad: '✕' };
 
+function okOption(c) {
+  for (var k = 0; k < c.options.length; k++) if (c.options[k].level === 'ok') return c.options[k];
+}
+
 function renderFinal() {
   var rows = '', missM = [], missD = [];
   for (var n = 0; n < CASES.length; n++) {
@@ -339,10 +354,11 @@ function renderFinal() {
     if (lm !== 'ok') missM.push(c.title.toLowerCase());
     if (ld !== 'ok') missD.push(c.title.toLowerCase());
     rows += '<div class="sum-row">'
-      + '<div class="sum-row__name">' + c.title + '<small>Жёсткое ограничение: ' + PGEN[hardOf(c)] + '</small></div>'
+      + '<div class="sum-row__name">' + c.title + '</div>'
       + '<span class="mark mark--' + lm + '">' + MARK[lm] + '</span>'
       + '<span class="mark mark--' + ld + '">' + MARK[ld] + '</span>'
-      + '</div>';
+      + '</div>'
+      + '<div class="sum-why"><p>' + c.diag + '</p><p><b>Решение:</b> ' + okOption(c).t.charAt(0).toLowerCase() + okOption(c).t.slice(1) + '.</p></div>';
   }
   var verdict = missM.length === 0
     ? 'Жёсткие и гибкие параметры вы различаете <b>уверенно</b>.'
@@ -358,7 +374,7 @@ function renderFinal() {
     +   '<p class="sum-verdict mt-sm">' + verdict + '</p>'
     +   '<div class="legend-box">'
     +     '<span class="legend-tag">Итог</span>'
-    +     'В каждом проекте сроки, затраты и содержание связаны: изменить один параметр без последствий для других нельзя. Когда что-то идёт не так, <strong>сначала уступайте мягкий параметр, потом умеренный</strong>, а жёсткий не трогайте. Поэтому матрицу гибкости заполняют <strong>в самом начале проекта</strong>, а не в момент проблемы.'
+    +     'Когда что-то идёт не так, <strong>сначала уступайте мягкий параметр, потом умеренный</strong>, а жёсткий не трогайте. Матрицу гибкости заполняют <strong>в начале проекта</strong>, а не в момент проблемы.'
     +   '</div>'
     +   '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'
     + '</div>';
