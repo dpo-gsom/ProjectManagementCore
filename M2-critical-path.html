@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Что сдвинется — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 781px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 124px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  /* ─── Диаграмма Ганта ─── */
+  .gantt { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-md); padding: 8px 12px; }
+  .g-row { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; min-height: 32px; font-size: 13px; line-height: 1.25; color: var(--dark); }
+  .gantt--edit .g-row { grid-template-columns: 170px 1fr 70px; }
+  .g-row--head { min-height: 22px; font-size: 11px; color: var(--slate); }
+  .g-scale { display: grid; grid-template-columns: repeat(13, 1fr); text-align: center; }
+  .g-track { position: relative; height: 24px; background: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px calc(100% / 13)); }
+  .g-bar, .g-base, .g-slack { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; }
+  .g-bar { background: var(--dark); color: var(--white); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .g-bar--crit { background: var(--red); }
+  .g-base { border: 1.5px dashed var(--slate); top: 0; bottom: 0; }
+  .g-slack { background: repeating-linear-gradient(45deg, var(--border) 0 3px, transparent 3px 7px); }
+  .g-step { display: flex; gap: 6px; }
+  .g-step button { width: 32px; height: 28px; font-family: var(--font-body); font-size: 16px; font-weight: 600; line-height: 1; color: var(--dark); background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; padding: 0; }
+  .g-step button:hover { border-color: var(--dark); background: var(--sand); }
+  .g-step button:disabled { opacity: 0.35; cursor: default; }
+  .g-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 12px; color: var(--slate); }
+  .g-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .g-legend i { position: static; width: 18px; height: 10px; border-radius: 3px; background-color: var(--dark); }
+  .g-legend i.g-bar--crit { background-color: var(--red); }
+  .g-legend i.g-slack, .g-legend i.g-base { background-color: transparent; }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 980px; }
+    .fb-zone { min-height: 193px; }
+    .gantt { padding: 8px; }
+    .g-row { grid-template-columns: 92px 1fr; gap: 6px; font-size: 11.5px; }
+    .gantt--edit .g-row { grid-template-columns: 82px 1fr 70px; }
+    .g-scale { font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Что сдвинется: диаграмма Ганта и критический путь
+   Модуль 2, урок 2.2 · «График и критический путь»
+   Кейс «Вкусный город»: длительности и зависимости — из таблицы урока.
+   Три вопроса «что будет, если…», затем слушатель сам меняет
+   длительности и сокращает срок приёмки на неделю.
+   ========================================================= */
+/* Порядок длительностей: договор, согласование, набор, монтаж, приёмка */
+var NAMES = ['Договор аренды', 'Согласование с администрацией', 'Набор фуд-траков', 'Монтаж площадки', 'Приёмка площадки'];
+var BASE = [2, 3, 4, 2, 1];
+var LIMITS = [[1, 3], [1, 6], [1, 6], [1, 3], [1, 1]];
+var WEEKS = 13;
+
+var QS = [
+  { t: 'Администрация предупредила: согласование займёт <b>4 недели вместо 3</b>.', q: 'Когда теперь будет приёмка площадки?', d: [2, 4, 4, 2, 1], options: [
+    { t: 'В конце недели 10: задержка на неделю сдвигает всё', level: 'bad', fb: 'Монтаж ждёт и согласования, и набора фуд-траков. Набор закончится только к концу недели 6, так что согласование успеет. Приёмка остаётся на неделе 9.' },
+    { t: 'В конце недели 9: срок приёмки из-за этого не изменится', level: 'ok', fb: 'У согласования есть запас в одну неделю: монтаж всё равно ждёт набора фуд-траков. Теперь запас исчерпан: обе цепочки стали критическими, и следующая задержка сдвинет приёмку.' },
+    { t: 'В конце недели 8: набор и согласование идут параллельно', level: 'bad', fb: 'Работы и раньше шли параллельно, это уже учтено в плане. От задержки согласования срок не сократится: приёмка остаётся на неделе 9.' } ] },
+  { t: 'Согласование идёт по плану, зато набор фуд-траков займёт <b>5 недель вместо 4</b>.', q: 'Когда теперь будет приёмка площадки?', d: [2, 3, 5, 2, 1], options: [
+    { t: 'В конце недели 9: неделю покроет запас согласования', level: 'bad', fb: 'Запас есть только у согласования, другой работе его не передать. Монтаж ждёт набора и начнётся на неделю позже, приёмка сдвинется на неделю 10.' },
+    { t: 'В конце недели 9: монтаж начнут, не дожидаясь набора', level: 'bad', fb: 'По плану монтаж начинается после набора: без списка участников неясно, что и где ставить. Он сдвинется на неделю, приёмка — на неделю 10.' },
+    { t: 'В конце недели 10: монтаж и приёмка сдвинутся на неделю', level: 'ok', fb: 'Набор фуд-траков лежит на критическом пути, запаса у него нет. Любая его задержка сдвигает монтаж и приёмку.' } ] },
+  { t: 'Набор идёт по плану, 4 недели. Но администрация запросила новые документы, и согласование займёт <b>5 недель вместо 3</b>.', q: 'Какая цепочка теперь определяет срок приёмки?', d: [2, 5, 4, 2, 1], options: [
+    { t: 'Через согласование: теперь монтаж ждёт именно его', level: 'ok', fb: 'Согласование закончится на неделе 7, а набор — на неделе 6. Приёмка сдвинется на неделю 10. Критический путь перешёл на другую цепочку, запас в неделю теперь у набора.' },
+    { t: 'Через набор фуд-траков: критический путь не меняется', level: 'bad', fb: 'Критический путь зависит от длительностей и может измениться. Согласование теперь заканчивается позже набора, поэтому монтаж ждёт его.' },
+    { t: 'Обе сразу: монтаж зависит и от набора, и от согласования', level: 'bad', fb: 'Монтаж зависит от обеих работ, но срок задаёт та, что закончится последней. Согласование — неделя 7, набор — неделя 6.' } ] }
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', i: 0, ans: [], d: BASE.slice(), reached: false }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Расчёт и диаграмма ────────────────────────────────── */
+
+function plan(d) {
+  var a = d[0] + d[1], n = d[0] + d[2], m = Math.max(a, n), e = m + d[3];
+  return { bars: [[0, d[0]], [d[0], a], [d[0], n], [m, e], [e, e + d[4]]], crit: [true, a === m, n === m, true, true], slack: [0, m - a, m - n, 0, 0], end: e + d[4] };
+}
+
+/* d — длительности; edit — показывать кнопки −/+ */
+function gantt(d, edit) {
+  var p = plan(d), b = plan(BASE), h = '<div class="gantt mt-sm' + (edit ? ' gantt--edit' : '') + '"><div class="g-row g-row--head"><div>Неделя</div><div class="g-scale">';
+  for (var w = 1; w <= WEEKS; w++) h += '<span>' + w + '</span>';
+  h += '</div>' + (edit ? '<div></div>' : '') + '</div>';
+  function pos(x) { return 'left:' + (x[0] / WEEKS * 100) + '%;width:' + ((x[1] - x[0]) / WEEKS * 100) + '%'; }
+  for (var k = 0; k < 5; k++) {
+    var r = p.bars[k], o = b.bars[k], moved = r[0] !== o[0] || r[1] !== o[1];
+    h += '<div class="g-row"><div>' + NAMES[k] + '</div><div class="g-track">'
+      + (moved ? '<div class="g-base" style="' + pos(o) + '"></div>' : '')
+      + (p.slack[k] ? '<div class="g-slack" style="' + pos([r[1], r[1] + p.slack[k]]) + '"></div>' : '')
+      + '<div class="g-bar' + (p.crit[k] ? ' g-bar--crit' : '') + '" style="' + pos(r) + '">' + d[k] + '</div></div>';
+    if (edit) h += '<div class="g-step">' + (k === 4 ? '' : '<button type="button" aria-label="Меньше" onclick="step(' + k + ',-1)"' + (d[k] <= LIMITS[k][0] ? ' disabled' : '') + '>−</button><button type="button" aria-label="Больше" onclick="step(' + k + ',1)"' + (d[k] >= LIMITS[k][1] ? ' disabled' : '') + '>+</button>') + '</div>';
+    h += '</div>';
+  }
+  return h + '</div><div class="g-legend"><span><i class="g-bar--crit"></i>критический путь</span><span><i></i>есть запас</span><span><i class="g-slack"></i>запас</span><span><i class="g-base"></i>исходный план</span></div>';
+}
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Что<span>сдвинется</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Перед вами график подготовки площадки фестиваля «Вкусный город». Число на полосе — длительность в неделях. Согласование и набор фуд-траков начинаются, когда подписан договор аренды, а монтаж — когда закончены обе эти работы.</p>'
+      + gantt(BASE) + '<div class="feedback feedback--info mt-sm">Критический путь — самая длинная цепочка зависимых работ: она определяет срок. Сначала ответьте на три вопроса «что будет, если…», а потом поменяйте длительности сами.</div>'
+      + nav('Начать →', "go('item')");
+  },
+  item: function () {
+    var it = QS[state.i], a = state.ans[state.i];
+    return progress('Ситуация', state.i + 1, 4, a !== undefined)
+      + '<p class="case-text mt-sm">' + it.t + '</p>' + gantt(a === undefined ? BASE : it.d)
+      + '<div class="question-text mt-sm">' + it.q + '</div>' + options(it.options, a, 'answer')
+      + zone(optFb(it.options, a, 'Выберите вариант — график пересчитается, а здесь появится разбор.'))
+      + nav('Далее →', 'next()', a === undefined);
+  },
+  play: function () {
+    var d = state.d, p = plan(d), same = true, onlyA = d[1] < BASE[1], msg;
+    for (var k = 0; k < 5; k++) { if (d[k] !== BASE[k]) same = false; if (k !== 1 && d[k] !== BASE[k]) onlyA = false; }
+    if (same) msg = hint('Меняйте длительность кнопками − и + — здесь появится результат.');
+    else if (p.end <= 8) msg = fb('ok', 'Получилось · приёмка в конце недели ' + p.end, 'Срок приёмки зависит от работ на критическом пути, их вы и сократили. ' + (p.crit[1] && p.crit[2] ? 'Теперь критических цепочек две. Чтобы выиграть ещё неделю, сокращайте согласование и набор вместе либо одну из общих работ — договор или монтаж.' : 'Проверьте, хватит ли людей и денег, чтобы сделать их быстрее.'));
+    else if (onlyA) msg = fb('bad', 'Пока не получилось · приёмка в конце недели ' + p.end, 'Согласование закончится раньше, но монтаж всё равно ждёт набора фуд-траков. Вырос только запас.');
+    else msg = fb('bad', 'Пока не получилось · приёмка в конце недели ' + p.end, 'Сокращайте работы, отмеченные красным: срок зависит от них. Если критических цепочек две, сокращать нужно обе.');
+    return progress('Ситуация', 4, 4, state.reached)
+      + '<p class="case-text mt-sm">Вернёмся к исходному плану. Парк просит закончить приёмку <b>к концу недели 8</b>, на неделю раньше плана. Подберите длительности, при которых это получится.</p>'
+      + gantt(d, true) + zone(msg)
+      + '<div class="nav-bar"><button class="btn btn--secondary" onclick="state.d = BASE.slice(); render(false)">Вернуть план</button><button class="btn btn--primary" onclick="go(\'final\')">К итогам →</button></div>';
+  },
+  final: function () {
+    var rows = '', T = ['Согласование затянулось на неделю: приёмка не сдвинулась, хватило запаса', 'Набор затянулся на неделю: приёмка сдвинулась на неделю', 'Согласование затянулось на две недели: критический путь сменился'];
+    for (var k = 0; k < 3; k++) rows += '<div class="sum-row"><div class="sum-row__t">' + T[k] + '</div>' + mark(QS[k].options[state.ans[k]].level) + '</div>';
+    rows += '<div class="sum-row"><div class="sum-row__t">Приёмка к концу недели 8: ' + (state.reached ? 'вы нашли решение' : 'решение не найдено. Например, можно было набрать фуд-траки за 3 недели') + '</div>' + mark(state.reached ? 'ok' : 'warn') + '</div>';
+    return '<h2 class="section-title">Ваш разбор</h2><div class="divider"></div>' + rows
+      + '<div class="legend-box">Задержка на неделю в одной работе ничего не меняет, а в другой сдвигает весь срок. Поэтому сначала смотрят, <strong>лежит ли работа на критическом пути и какой у неё запас</strong>. График пересчитает программа, а решение, что делать со сдвигом, остаётся за руководителем.</div>' + restartBtn();
+  }
+};
+
+function answer(k) { if (state.ans[state.i] !== undefined) return; state.ans[state.i] = k; render(false); }
+
+function next() { if (state.i < 2) { state.i++; render(true); } else go('play'); }
+
+function step(k, v) {
+  state.d[k] = Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], state.d[k] + v));
+  if (plan(state.d).end <= 8) state.reached = true;
+  render(false);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

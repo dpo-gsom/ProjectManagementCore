@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Какой это уровень — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 739px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 124px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  .sit { background: var(--white); border: 1.5px solid var(--border); border-left: 4px solid var(--dark); border-radius: var(--radius-md); padding: 12px 18px; min-height: 84px; display: flex; align-items: center; font-size: 15.5px; line-height: 1.5; color: var(--dark); }
+
+  /* ─── Лестница уровней ─── */
+  .ladder { display: flex; flex-direction: column; gap: 6px; }
+  .rung { display: flex; align-items: center; gap: 12px; padding: 8px 14px; width: 80%; }
+  .rung i { font-family: var(--font-display); font-style: normal; font-weight: 700; font-size: 20px; color: var(--red); width: 14px; flex-shrink: 0; }
+  .rung b { display: block; font-size: 14px; line-height: 1.3; color: var(--dark); }
+  .rung span { display: block; font-size: 12.5px; line-height: 1.35; color: var(--slate); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 976px; }
+    .fb-zone { min-height: 193px; }
+    .rung { width: 90%; padding: 8px 12px; }
+    .ladder .rung:nth-child(1) { margin-left: 10% !important; }
+    .ladder .rung:nth-child(2) { margin-left: 7.5% !important; }
+    .ladder .rung:nth-child(3) { margin-left: 5% !important; }
+    .ladder .rung:nth-child(4) { margin-left: 2.5% !important; }
+    .sit { min-height: 118px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Какой это уровень: пять уровней цифровизации
+   Модуль 2, урок 2.1 · «Уровни цифровизации»
+   Семь ситуаций: определить самый высокий уровень,
+   который в них есть. Ловушки: формула в таблице — ещё не
+   автоматизация, отчёт по расписанию — ещё не ИИ.
+   ========================================================= */
+var LEVELS = [
+  { n: 'Оцифровка', d: 'бумажное стало электронным' },
+  { n: 'Структурирование', d: 'единые поля, фильтры, расчёты и диаграммы' },
+  { n: 'Интеграция', d: 'данные из одного источника попадают в другие документы' },
+  { n: 'Автоматизация', d: 'система сама действует по заданным правилам' },
+  { n: 'Интеллектуальная поддержка', d: 'ИИ анализирует данные и предлагает варианты' }
+];
+
+var ITEMS = [
+  { t: 'Руководитель переписал список задач с бумажной доски в электронный документ.', key: 0,
+    why: 'Поменялся только носитель: был лист, стал файл. Полей, расчётов и связей пока нет.' },
+  { t: 'Срок монтажа площадки изменили в календарном плане, и новая дата появилась на панели проекта.', key: 2,
+    why: 'Панель берёт дату из плана, повторно её никто не вводит. Два инструмента связаны общими данными. Для автоматизации нужно ещё правило, по которому система действует сама: напоминает или рассылает отчёт.' },
+  { t: 'В реестре задач единые статусы, и таблица формулой считает, сколько задач в каждом.', key: 1,
+    why: 'Формула считает внутри одной таблицы. Данные приведены в порядок, но с другими системами не связаны, и сама таблица ничего за человека не делает.' },
+  { t: 'Каждую пятницу система собирает отчёт о продажах билетов и отправляет его спонсору. Выводы руководитель пишет сам.', key: 3,
+    why: 'Отчёт собирается и уходит по расписанию, то есть по заданному правилу. ИИ здесь нет: система ничего не анализирует, выводы делает человек.' },
+  { t: 'Подписанные договоры отсканировали и сложили в общую папку. Найти нужный можно по названию файла.', key: 0,
+    why: 'Документы стали электронными, и их проще искать. Но это всё ещё отдельные файлы: сумму или срок из них таблица не возьмёт.' },
+  { t: 'ИИ читает переписку с владельцами фуд-траков, выделяет частые причины отказов и предлагает, какие условия изменить.', key: 4,
+    why: 'Система анализирует тексты и предлагает варианты. Проверить выводы и решить, менять ли условия, должен человек.' },
+  { t: 'Если участник не подписал договор к сроку, менеджеру приходит напоминание, а через три дня уведомление получает руководитель проекта.', key: 3,
+    why: 'Система сама отправляет сообщения, когда наступает срок. Правило задали люди, анализа и рекомендаций здесь нет.' }
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', i: 0, ans: [] }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function ladder(it, a) {
+  var h = '<div class="ladder mt-sm">';
+  for (var k = LEVELS.length - 1; k >= 0; k--) {
+    var cls = 'card rung';
+    if (!it) cls += ' opt--locked';
+    else if (a === undefined) cls += ' card--interactive';
+    else cls += ' opt--locked' + (k === it.key ? ' card--correct' : k === a ? ' card--wrong' : ' card--dimmed');
+    h += '<div class="' + cls + '" style="margin-left:' + (k * 5) + '%"' + (it ? ' onclick="answer(' + k + ')"' : '') + '><i>' + (k + 1) + '</i><div><b>' + LEVELS[k].n + '</b><span>' + LEVELS[k].d + '</span></div></div>';
+  }
+  return h + '</div>';
+}
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Какой это<span>уровень</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Семь ситуаций из подготовки фестиваля «Вкусный город». Для каждой выберите самый высокий уровень цифровизации, который в ней есть.</p>'
+      + ladder(null) + nav('Начать →', "go('item')");
+  },
+  item: function () {
+    var it = ITEMS[state.i], a = state.ans[state.i], ok = a === it.key;
+    return progress('Ситуация', state.i + 1, ITEMS.length, a !== undefined)
+      + '<div class="sit mt-sm">' + it.t + '</div>' + ladder(it, a)
+      + zone(a === undefined ? hint('Выберите уровень — здесь появится разбор.') : fb(ok ? 'ok' : 'bad', (ok ? 'Верно · ' : 'Неверно · это уровень ') + (it.key + 1) + ', ' + LEVELS[it.key].n.toLowerCase(), it.why))
+      + nav(state.i < ITEMS.length - 1 ? 'Следующая ситуация →' : 'К итогам →', 'next()', a === undefined);
+  },
+  final: function () {
+    var rows = '', up = 0, down = 0;
+    for (var k = 0; k < ITEMS.length; k++) {
+      var d = state.ans[k] - ITEMS[k].key;
+      if (d > 0) up++;
+      if (d < 0) down++;
+      rows += '<div class="sum-row"><div class="sum-row__t"><b>' + LEVELS[ITEMS[k].key].n + '.</b> ' + ITEMS[k].t + '</div>' + mark(d ? 'bad' : 'ok') + '</div>';
+    }
+    var v = !up && !down ? 'Уровни цифровизации вы различаете <b>уверенно</b>.'
+      : up > down ? 'Чаще вы <b>завышали</b> уровень. Проверяйте, действует ли система сама и откуда берутся данные.'
+      : down > up ? 'Чаще вы <b>занижали</b> уровень. Смотрите, что система делает без участия человека.'
+      : 'Есть расхождения в обе стороны: уровень <b>то завышен, то занижен</b>.';
+    return '<h2 class="section-title">Ваш разбор</h2><div class="divider"></div>' + rows + '<p class="sum-verdict mt-sm">' + v + '</p>'
+      + '<div class="legend-box">Высокий уровень не всегда лучше. Уровни можно сочетать и внедрять в любом порядке, а нужную глубину определяет <strong>польза для проекта</strong>.</div>' + restartBtn();
+  }
+};
+
+function answer(k) { if (state.ans[state.i] !== undefined) return; state.ans[state.i] = k; render(false); }
+
+function next() { if (state.i < ITEMS.length - 1) { state.i++; render(true); } else go('final'); }
+
+reset();
+render(true);
+</script>
+</body>
+</html>
