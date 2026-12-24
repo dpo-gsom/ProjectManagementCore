@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Шестая неделя — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 638px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 126px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  /* ─── Строка плана ─── */
+  .form { padding: 4px 16px; }
+  .frow { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; color: var(--dark); }
+  .frow:last-child { border-bottom: none; }
+  .frow--done { cursor: pointer; }
+  .frow.is-open { box-shadow: -16px 0 0 0 var(--sand), 16px 0 0 0 var(--sand); background: var(--sand); }
+  .frow small { display: block; font-size: 11px; font-weight: 400; color: var(--slate); }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chips button { font-family: var(--font-body); font-size: 13px; line-height: 1.3; color: var(--dark); background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 9px 8px; cursor: pointer; }
+  .chips button:hover { border-color: var(--dark); }
+  .chips button.on { background: var(--dark); border-color: var(--dark); color: var(--white); }
+  .chips button.ok { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+  .chips button.bad { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 856px; }
+    .fb-zone { min-height: 172px; }
+    .frow { grid-template-columns: 1fr; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Шестая неделя: план, факт и прогноз
+   Модуль 2, урок 2.4 · «Базовый план, факт и прогноз»
+   Кейс «Вкусный город», данные недели 6 — из урока.
+   Шаг 1 — заполнить строку в плане. Шаг 2 — проблема или риск.
+   Шаг 3 — что значит загрузка 120%.
+   ========================================================= */
+var FIELDS = [
+  { n: 'Базовый срок', options: ['конец недели 6', 'конец недели 7'], key: 0, why: '<b>Базовый срок</b> — утверждённое обязательство. Если вписать сюда неделю 7, отклонение исчезнет из отчёта, и никто не увидит задержки.' },
+  { n: 'Факт на конец недели 6', options: ['подтверждены 32 из 40', '40, если считать обещания'], key: 0, why: '<b>Факт</b> — то, что уже произошло: подтверждены 32 участника. Обещания ещё восьми к факту не относятся, их учитывают в прогнозе.' },
+  { n: 'Прогноз завершения', options: ['конец недели 6', 'конец недели 7'], key: 1, why: '<b>Прогноз</b> — оценка на сегодня. Менеджер ждёт ответов ещё неделю, значит, реалистичный срок — конец недели 7.' }
+];
+
+var STEPS = [
+  { label: 'Шаг 2 · Записать событие', text: 'Прогноз обновлён: набор закончится <b>на неделю позже</b>. Команда ведёт журнал проблем и реестр рисков: в журнале то, что уже произошло, в реестре — то, что может произойти. В реестре с самого начала есть запись «К фестивалю не наберётся 40 фуд-траков». До фестиваля ещё 10 недель.',
+    q: 'Куда записать то, что случилось?', options: [
+    { t: 'Задержку записать в журнал проблем, а риск недобора оставить в реестре', level: 'ok', fb: 'Задержка уже случилась, это проблема. А соберутся ли все 40 к фестивалю, пока неизвестно: риск сохраняется, и за ним продолжают следить.' },
+    { t: 'Риск недобора перенести в журнал проблем: он уже сбылся', level: 'bad', fb: 'Случилась задержка, а недобора пока нет: до фестиваля 10 недель, и оставшихся участников ещё можно подтвердить. Если убрать риск из реестра, за ним перестанут следить.' },
+    { t: 'Ничего не записывать: риск уже есть в реестре, этого достаточно', level: 'bad', fb: 'Риск описывает то, что может произойти. Задержка уже произошла: ей нужны ответственный, срок решения и запись в журнале проблем.' } ] },
+  { label: 'Шаг 3 · Найти причину', text: 'На панели видно: менеджеру по партнёрам на неделе 6 назначено <b>48 часов при доступных 40</b>, загрузка 120%. Маркетолог загружен на 60%.',
+    q: 'Что сделать с этой цифрой?', options: [
+    { t: 'Записать, что причина задержки — перегрузка менеджера, и сообщить спонсору', level: 'bad', fb: 'Перегрузка видна, но связь с задержкой не доказана. Возможно, участники ждут договор от юриста, и тогда разгрузка менеджера ничего не изменит.' },
+    { t: 'Передать восемь часов работы маркетологу, раз он загружен только на 60%', level: 'warn', fb: 'Перегрузку это снимет. Но сначала выясните, что тормозит набор и справится ли маркетолог с переговорами. Иначе время уйдёт, а задержка останется.' },
+    { t: 'Выяснить, на что уходят 48 часов и почему не подтвердились восемь участников', level: 'ok', fb: 'Цифра показывает, куда смотреть, но не объясняет причину. Когда причина станет ясна, можно решать: разгрузить менеджера, ускорить договоры или искать замену.' } ] }
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', f: [], checked: false, open: 0, s: 0, acts: [] }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Шестая<span>неделя</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Вы руководите подготовкой фестиваля «Вкусный город». Закончилась шестая неделя, и набор фуд-траков отстаёт. Пройдите три шага:</p>'
+      + '<div class="card mt-md"><div class="defs"><div class="def"><b>1. Обновите план.</b> Решите, что записать в базовый срок, факт и прогноз.</div><div class="def"><b>2. Запишите событие.</b> Решите, проблема это или риск.</div><div class="def"><b>3. Найдите причину.</b> Разберитесь, о чём говорит загрузка 120%.</div></div></div>'
+      + nav('Начать →', "go('fields')");
+  },
+  fields: function () {
+    var h = '<div class="card form mt-sm">', all = true;
+    for (var k = 0; k < 3; k++) {
+      var F = FIELDS[k], v = state.f[k];
+      if (v === undefined) all = false;
+      h += '<div class="frow' + (state.checked ? ' frow--done' + (state.open === k ? ' is-open' : '') : '') + '"' + (state.checked ? ' onclick="openField(' + k + ')"' : '') + '><div>' + F.n + (state.checked ? '<small>' + (state.open === k ? 'Разбор ниже' : 'Почему? ›') + '</small>' : '') + '</div><div class="chips">';
+      for (var c = 0; c < 2; c++) {
+        var cls = v === c ? 'on' : '';
+        if (state.checked) cls = c === F.key ? 'ok' : v === c ? 'bad' : '';
+        h += '<button type="button" class="' + cls + '"' + (state.checked ? '' : ' onclick="setField(' + k + ',' + c + ')"') + '>' + F.options[c] + '</button>';
+      }
+      h += '</div></div>';
+    }
+    h += '</div>';
+    var ok = state.f[state.open] === FIELDS[state.open].key;
+    return progress('Шаг', 1, 3, state.checked)
+      + '<div class="mt-sm"><div class="step-label">Шаг 1 · Обновить план</div><p class="case-text">По утверждённому плану набор 40 фуд-траков заканчивается <b>в конце недели 6</b>. Сегодня этот день. Менеджер по партнёрам пишет: «Подтвердились <b>32 участника</b>. Ещё восемь ответят в течение недели».</p></div>'
+      + '<div class="question-text mt-md">Что записать в план?</div>' + h
+      + zone(state.checked ? '<div class="fb-note">Нажмите на строку, чтобы увидеть разбор.</div>' + fb(ok ? 'ok' : 'bad', '', FIELDS[state.open].why) : hint('Заполните три строки и нажмите «Проверить» — здесь появится разбор.'))
+      + (state.checked ? nav('Далее →', "go('step')") : nav('Проверить', 'check()', !all));
+  },
+  step: function () {
+    var st = STEPS[state.s], a = state.acts[state.s];
+    return progress('Шаг', state.s + 2, 3, a !== undefined)
+      + '<div class="mt-sm"><div class="step-label">' + st.label + '</div><p class="case-text">' + st.text + '</p></div>'
+      + '<div class="question-text mt-md">' + st.q + '</div>' + options(st.options, a, 'pick') + zone(optFb(st.options, a))
+      + nav(state.s ? 'К итогам →' : 'Далее →', 'nextStep()', a === undefined);
+  },
+  final: function () {
+    var bad = 0;
+    for (var k = 0; k < 3; k++) if (state.f[k] !== FIELDS[k].key) bad++;
+    return '<h2 class="section-title">Что получилось</h2><div class="divider"></div>'
+      + '<div class="sum-row"><div class="sum-row__t"><b>План.</b> Базовый срок — неделя 6, прогноз — неделя 7. Отклонение в неделю видно всем</div>' + mark(bad ? 'bad' : 'ok') + '</div>'
+      + '<div class="sum-row"><div class="sum-row__t"><b>Журналы.</b> Задержка записана как проблема, риск недобора остаётся под наблюдением</div>' + mark(STEPS[0].options[state.acts[0]].level) + '</div>'
+      + '<div class="sum-row"><div class="sum-row__t"><b>Загрузка.</b> 120% — повод разобраться, а не готовая причина</div>' + mark(STEPS[1].options[state.acts[1]].level) + '</div>'
+      + '<div class="legend-box">Базовый план отвечает на вопрос <strong>«что обещали»</strong>, факт — <strong>«что сделано»</strong>, прогноз — <strong>«когда, скорее всего, закончим»</strong>. Базовый план меняют только через согласование.</div>' + restartBtn();
+  }
+};
+
+function setField(k, c) { state.f[k] = c; render(false); }
+
+function openField(k) { state.open = k; render(false); }
+
+function check() {
+  state.checked = true;
+  for (var k = 0; k < 3; k++) if (state.f[k] !== FIELDS[k].key) { state.open = k; break; }
+  render(false);
+}
+
+function pick(k) { if (state.acts[state.s] !== undefined) return; state.acts[state.s] = k; render(false); }
+
+function nextStep() { if (state.s === 0) { state.s = 1; render(true); } else go('final'); }
+
+reset();
+render(true);
+</script>
+</body>
+</html>

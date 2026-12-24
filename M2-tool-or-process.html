@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Инструмент или процесс — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 657px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 124px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  .causes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cause { padding: 14px 10px; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; color: var(--dark); }
+  .total { padding: 12px 16px; margin-bottom: 8px; }
+  .total > b { display: block; font-size: 14px; color: var(--dark); margin-bottom: 6px; }
+  .total__r { display: flex; gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.45; color: var(--slate); margin-top: 4px; }
+  .total__r i { font-style: normal; font-weight: 600; color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 810px; }
+    .fb-zone { min-height: 170px; }
+    .causes { grid-template-columns: 1fr; }
+    .cause { padding: 11px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Инструмент или процесс
+   Модуль 2, урок 2.5 · «Когда пора менять инструмент»
+   Три жалобы команд, в каждой два шага: найти причину
+   (правила, настройка, ограничение инструмента) и выбрать действие.
+   ========================================================= */
+var CAUSES = ['Не хватает правил работы', 'Инструмент плохо настроен', 'Инструмент не справляется'];
+
+var CASES = [
+  { short: 'Строительная компания', title: '«Полдня уходит на пересчёт сроков»', key: 2,
+    text: 'Строительная компания ведёт график в таблице: <b>200 связанных работ</b>. При каждом сдвиге инженер полдня меняет даты вручную и уже дважды пропускал зависимую работу. <b>Формулы уже пробовали</b>: при новых связях их приходится переписывать.',
+    why: 'Порядок работы понятен, таблицу настраивать пробовали. Ей не хватает нужной функции, а ошибки в графике дорого стоят.',
+    options: [
+      { t: 'Поручить пересчёт двум инженерам и сверять их результаты', level: 'warn', fb: 'Ошибок станет меньше, но времени уйдёт вдвое больше. Как временная мера подойдёт, пока выбирают систему.' },
+      { t: 'Подобрать систему с пересчётом сроков и проверить на своём графике', level: 'ok', fb: 'Требование конкретное: пересчёт связанных работ. Проверка на своём графике покажет, справится ли система, ещё до перехода.' },
+      { t: 'Договориться сдвигать сроки в графике не чаще раза в месяц', level: 'bad', fb: 'Сроки на стройке сдвинутся и без разрешения, просто график перестанет их показывать. Команда будет работать по устаревшему плану.' } ] },
+  { short: 'Турагентство', title: '«Статусы никто не обновляет»', key: 0,
+    text: 'Турагентство готовит программу летних туров и ведёт задачи на доске. Половина статусов устарела. Вы проверили: сменить статус можно <b>в один клик</b>. Но когда это делать, не договорились, а <b>«почти готово» каждый понимает по-своему</b>. По четвергам команда собирается и обсуждает ход работ.',
+    why: 'Обновить статус легко, доска работает. Не хватает договорённостей: когда обновлять и что означает каждый статус.',
+    options: [
+      { t: 'Включить ежедневное напоминание всем обновить статусы', level: 'warn', fb: 'Обновлять начнут чаще. Но «почти готово» всё равно будет означать разное, и верить доске по-прежнему нельзя.' },
+      { t: 'Перейти в систему, где статусы заметнее и меняются проще', level: 'bad', fb: 'Проще одного клика не станет. Без общих правил статусы так же устареют и в новой системе.' },
+      { t: 'Описать каждый статус и обновлять доску к встрече в четверг', level: 'ok', fb: 'Теперь все одинаково понимают статусы и знают, к какому дню их обновить. И обновлять их есть зачем: по ним на встрече обсуждают ход работ.' } ] },
+  { short: 'Учебный центр', title: '«Наши правки пропадают»', key: 1,
+    text: 'Учебный центр собирает программу курса. Файл пересылают по почте, и у сотрудников уже <b>четыре разные копии</b>. В редакторе, где работает команда, <b>есть общий доступ и история версий</b>, но ими никто не пользуется.',
+    why: 'Нужные возможности в редакторе уже есть, их просто не включили. Менять инструмент рано.',
+    options: [
+      { t: 'Открыть всем один общий файл и включить историю версий', level: 'ok', fb: 'Копии больше не нужны: все правят один файл, а прежнюю версию можно вернуть. Затрат почти нет.' },
+      { t: 'Купить систему документооборота с маршрутами согласования', level: 'bad', fb: 'Проблему решат две настройки в редакторе, который уже есть. Новую систему придётся покупать, внедрять и осваивать.' },
+      { t: 'Договориться добавлять в имя файла дату и фамилию автора', level: 'warn', fb: 'Станет понятно, чья копия новее. Но копий останется четыре, и правки по-прежнему придётся сводить вручную.' } ] }
+];
+
+/* Почему не подходит выбранная причина: [случай][причина] */
+var WRONG = [
+  ['Инженер знает, что делать, и делает. Время съедает ручной пересчёт.', 'Настройку уже пробовали: формулы приходится переписывать.', null],
+  [null, 'Настраивать нечего: статус меняется в один клик.', 'Доска всё нужное умеет: статус меняется в один клик.'],
+  ['Одного правила мало: пока общий доступ не включён, править вместе можно, только пересылая копии.', null, 'Редактор умеет всё, что нужно, но этим не пользуются.']
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', i: 0, cause: [], acts: [] }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function caseHead(c, label) {
+  return '<div class="mt-sm"><div class="step-label">' + label + '</div><h2 class="section-title">' + c.title + '</h2><p class="case-text">' + c.text + '</p></div>';
+}
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Инструмент<span>или процесс</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Три команды жалуются на свои инструменты и думают, не сменить ли их. В каждом случае два шага:</p>'
+      + '<div class="card mt-md"><div class="defs"><div class="def"><b>1. Найдите причину.</b> Не хватает правил, инструмент плохо настроен или он действительно не справляется.</div><div class="def"><b>2. Выберите действие.</b> Что поможет именно этой команде.</div></div></div>'
+      + nav('Начать →', "go('cause')");
+  },
+  cause: function () {
+    var c = CASES[state.i], a = state.cause[state.i], h = '<div class="causes mt-sm">';
+    for (var k = 0; k < 3; k++) {
+      var cls = 'card cause';
+      if (a === undefined) cls += ' card--interactive';
+      else cls += ' opt--locked' + (k === c.key ? ' card--correct' : k === a ? ' card--wrong' : ' card--dimmed');
+      h += '<div class="' + cls + '" onclick="pickCause(' + k + ')">' + CAUSES[k] + '</div>';
+    }
+    return progress('Команда', state.i + 1, 3, false) + caseHead(c, c.short + ' · шаг 1 из 2')
+      + '<div class="question-text mt-md">В чём причина?</div>' + h + '</div>'
+      + zone(a === undefined ? hint('Выберите причину — здесь появится разбор.') : a === c.key ? fb('ok', '', c.why) : fb('bad', '', WRONG[state.i][a] + ' ' + c.why))
+      + nav('Что делать? →', "go('act')", a === undefined);
+  },
+  act: function () {
+    var c = CASES[state.i], a = state.acts[state.i];
+    return progress('Команда', state.i + 1, 3, a !== undefined) + caseHead(c, c.short + ' · шаг 2 из 2')
+      + '<div class="question-text mt-md">Что поможет?</div>' + options(c.options, a, 'pickAct') + zone(optFb(c.options, a))
+      + nav(state.i < 2 ? 'Следующая команда →' : 'К итогам →', 'next()', a === undefined);
+  },
+  final: function () {
+    var h = '';
+    for (var k = 0; k < 3; k++) {
+      var c = CASES[k], best;
+      for (var o = 0; o < 3; o++) if (c.options[o].level === 'ok') best = c.options[o].t;
+      h += '<div class="card total"><b>' + c.short + ': ' + c.title + '</b>'
+        + '<div class="total__r">' + mark(state.cause[k] === c.key ? 'ok' : 'bad') + '<div><i>Причина:</i> ' + CAUSES[c.key].charAt(0).toLowerCase() + CAUSES[c.key].slice(1) + '</div></div>'
+        + '<div class="total__r">' + mark(c.options[state.acts[k]].level) + '<div><i>Решение:</i> ' + best.charAt(0).toLowerCase() + best.slice(1) + '</div></div></div>';
+    }
+    return '<h2 class="section-title">Ваш разбор</h2><div class="divider"></div>' + h
+      + '<div class="legend-box">Прежде чем менять инструмент, проверьте по порядку: <strong>есть ли правила, всё ли настроено, чего именно не хватает</strong>. Новый инструмент нужен, если правила и настройка не решают проблему.</div>' + restartBtn();
+  }
+};
+
+function pickCause(k) { if (state.cause[state.i] !== undefined) return; state.cause[state.i] = k; render(false); }
+
+function pickAct(k) { if (state.acts[state.i] !== undefined) return; state.acts[state.i] = k; render(false); }
+
+function next() { if (state.i < 2) { state.i++; go('cause'); } else go('final'); }
+
+reset();
+render(true);
+</script>
+</body>
+</html>

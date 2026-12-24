@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Метод, инструмент или сервис — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 893px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 126px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  /* ─── Список с отметками ─── */
+  .rows { display: flex; flex-direction: column; gap: 6px; }
+  .row {
+    display: grid; grid-template-columns: 1fr 250px; gap: 12px; align-items: center;
+    background: var(--white); border: 1.5px solid var(--border); border-left-width: 4px; border-radius: var(--radius-sm);
+    padding: 8px 10px 8px 12px; font-size: 13.5px; line-height: 1.45; color: var(--dark); cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .row.is-active { background: var(--sand); border-color: var(--dark); border-left-color: var(--red); }
+  .row.is-ok  { border-left-color: var(--green); }
+  .row.is-bad { border-left-color: var(--red); }
+  .row.is-open { box-shadow: 0 0 0 1.5px var(--dark); }
+  .tag { font-size: 12px; font-weight: 600; line-height: 1.25; text-align: center; padding: 5px 8px; border-radius: 16px; border: 1.5px dashed var(--border); color: var(--slate); }
+  .tag--set { border: 1.5px solid var(--dark); background: var(--dark); color: var(--white); }
+  .tag--ok  { border: 1.5px solid var(--green); background: var(--green-bg); color: var(--green); }
+  .tag--bad { border: 1.5px solid var(--red); background: var(--red-bg); color: var(--red); }
+  .row__why { font-size: 11px; color: var(--slate); text-align: right; margin-top: 3px; }
+  .seg { display: flex; border: 1.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button { flex: 1; border: none; border-left: 1px solid var(--border); background: none; font-family: var(--font-body); font-size: 12px; color: var(--slate); padding: 8px 4px; cursor: pointer; }
+  .seg button:first-child { border-left: none; }
+  .seg button:hover { background: var(--sand); }
+  .seg button.on { background: var(--dark); color: var(--white); }
+  .chain { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 8px; align-items: stretch; }
+  .chain div { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font-size: 12.5px; line-height: 1.45; color: var(--slate); }
+  .chain b { display: block; font-size: 14px; line-height: 1.3; color: var(--dark); margin: 2px 0 4px; }
+  .chain small { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--red); }
+  .chain i { align-self: center; font-style: normal; color: var(--slate); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1384px; }
+    .fb-zone { min-height: 191px; }
+    .row { grid-template-columns: 1fr; gap: 6px; cursor: default; }
+    .chain { grid-template-columns: 1fr; }
+    .chain i { transform: rotate(90deg); justify-self: center; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Метод, инструмент или сервис
+   Модуль 2, урок 2.1 · «Цифровая среда проекта»
+   Девять описаний: у каждого отметить, что это — метод,
+   инструмент управления или цифровой сервис.
+   ========================================================= */
+var CATS = ['Метод', 'Инструмент', 'Сервис'];
+
+var ITEMS = [
+  { t: 'Диаграмма Ганта: работы проекта показаны полосами на шкале времени', key: 1, why: 'Это наглядная модель графика работ. Её можно построить в таблице, в специальной программе и даже на бумаге.' },
+  { t: 'Найти самую длинную цепочку зависимых работ, чтобы узнать минимальный срок проекта', key: 0, why: 'Это способ решить задачу — метод критического пути. Программа может посчитать путь за вас, но сам способ от неё не зависит.' },
+  { t: 'Электронная таблица, в которой команда ведёт смету и список работ', key: 2, why: 'Электронная таблица — это программа. Смета и список работ внутри неё — инструменты управления, и в одной таблице их может быть несколько.' },
+  { t: 'Реестр рисков: список угроз с оценками и ответственными', key: 1, why: 'Реестр — документ, который помогает управлять рисками. Где его вести, команда решает отдельно.' },
+  { t: 'Программа, где есть график, доска задач, загрузка команды и отчёты', key: 2, why: 'Это система управления проектами: один сервис объединяет несколько инструментов.' },
+  { t: 'Ограничивать число задач в работе, чтобы быстрее доводить начатое до конца', key: 0, why: 'Это принцип работы, то есть метод. Канбан-доска помогает его соблюдать, но без договорённости команды доска ничего не ограничит.' },
+  { t: 'Матрица ответственности: кто за какую работу отвечает', key: 1, why: 'Матрица — модель распределения ролей. Это инструмент, даже если она нарисована на листе бумаги.' },
+  { t: 'Делить результат проекта на части, пока каждую нельзя будет оценить и поручить одному человеку', key: 0, why: 'Это способ действия — декомпозиция. Её результат, структура разбиения работ, уже будет инструментом.' },
+  { t: 'Онлайн-доска, где участники двигают карточки и оставляют комментарии', key: 2, why: 'Здесь описан сервис: в нём работают участники и хранятся данные. Инструмент внутри него — доска задач.' }
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', marks: {}, checked: false, open: 0 }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+var DEFS = '<div class="defs">'
+  + '<div class="def"><b>Метод</b> — способ решить задачу: принципы и порядок действий.</div>'
+  + '<div class="def"><b>Инструмент</b> — техника, модель или документ, который помогает решить задачу.</div>'
+  + '<div class="def"><b>Цифровой сервис</b> — программа, в которой ведут инструменты и хранят данные.</div>'
+  + '</div>';
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Метод, инструмент<span>или сервис</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Эти три слова часто путают. Прочитайте девять описаний и отметьте, что перед вами в каждом случае.</p>'
+      + '<div class="card mt-md">' + DEFS + '</div>'
+      + nav('Начать →', "go('list')");
+  },
+  list: function () {
+    var h = '<div class="question-text">Что это?</div><div class="rows mt-sm">', all = true;
+    for (var k = 0; k < ITEMS.length; k++) {
+      var m = state.marks[k], cls = 'row', ctl = '';
+      if (m === undefined) all = false;
+      if (state.checked) {
+        var ok = m === ITEMS[k].key;
+        cls += (ok ? ' is-ok' : ' is-bad') + (state.open === k ? ' is-open' : '');
+        ctl = '<div class="res"><div class="tag tag--' + (ok ? 'ok' : 'bad') + '">' + CATS[m] + '</div><div class="row__why">' + (state.open === k ? 'Разбор ниже' : 'Почему? ›') + '</div></div>';
+      } else {
+        ctl = '<div class="seg">';
+        for (var c = 0; c < 3; c++) ctl += '<button type="button" class="' + (m === c ? 'on' : '') + '" onclick="setMark(' + k + ',' + c + ')">' + CATS[c] + '</button>';
+        ctl += '</div>';
+      }
+      h += '<div class="' + cls + '"' + (state.checked ? ' onclick="openRow(' + k + ')"' : '') + '><div>' + ITEMS[k].t + '</div>' + ctl + '</div>';
+    }
+    h += '</div>';
+    if (!state.checked) return h + zone(hint('Отметьте все девять строк и нажмите «Проверить» — здесь появится разбор.')) + nav('Проверить', 'check()', !all);
+    var it = ITEMS[state.open], right = state.marks[state.open] === it.key, m2 = mistakes();
+    return h + zone('<div class="fb-note">' + (m2 ? 'Верно: ' + (9 - m2) + ' из 9. ' : 'Всё верно. ') + 'Нажмите на строку, чтобы увидеть разбор.</div>'
+      + fb(right ? 'ok' : 'bad', (right ? 'Верно · ' : 'Неверно · это ') + CATS[it.key].toLowerCase(), it.why)) + nav('К итогам →', "go('final')");
+  },
+  final: function () {
+    var m = mistakes();
+    return '<h2 class="section-title">Как они связаны</h2><div class="divider"></div>'
+      + '<p class="case-text">Например, нужно спланировать сроки проекта:</p>'
+      + '<div class="chain mt-sm"><div><small>Метод</small><b>Критический путь</b>как определить срок</div><i>→</i><div><small>Инструмент</small><b>Диаграмма Ганта</b>в каком виде показать</div><i>→</i><div><small>Сервис</small><b>Таблица или система управления проектами</b>где это вести</div></div>'
+      + '<p class="sum-verdict mt-md">' + (m === 0 ? 'Методы, инструменты и сервисы вы различаете <b>уверенно</b>.' : m < 4 ? 'В основном вы различаете все три понятия, но <b>есть ошибки</b> — их видно в списке.' : 'Понятия пока <b>смешиваются</b>. Вернитесь к списку и посмотрите разборы.') + '</p>'
+      + '<div class="legend-box">Сервис можно сменить, а метод и инструмент останутся прежними. Поэтому сначала решают, <strong>какую задачу и каким способом</strong> решать, и только потом — в какой программе.</div>'
+      + '<div class="nav-bar"><button class="btn btn--secondary" onclick="go(\'list\')">← К списку</button><button class="btn btn--primary" onclick="restart()">Пройти заново</button></div>';
+  }
+};
+
+function mistakes() {
+  var n = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (state.marks[k] !== ITEMS[k].key) n++;
+  return n;
+}
+
+function setMark(k, c) { state.marks[k] = c; render(false); }
+
+function openRow(k) { state.open = k; render(false); }
+
+function check() {
+  state.checked = true;
+  state.open = 0;
+  for (var k = 0; k < ITEMS.length; k++) if (state.marks[k] !== ITEMS[k].key) { state.open = k; break; }
+  render(false);
+}
+
+reset();
+render(true);
+</script>
+</body>
+</html>

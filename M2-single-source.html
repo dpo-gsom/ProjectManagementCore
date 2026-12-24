@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Где искать ответ — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 701px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 101px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  .ask { background: var(--white); border: 1.5px solid var(--border); border-left: 4px solid var(--dark); border-radius: var(--radius-md); padding: 14px 18px; min-height: 80px; display: flex; align-items: center; font-family: var(--font-display); font-size: 18px; font-weight: 700; line-height: 1.35; color: var(--dark); }
+  .srcs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .src { grid-column: span 2; padding: 12px 8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--dark); }
+  .src:nth-child(n+4) { grid-column: span 3; }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 905px; }
+    .fb-zone { min-height: 169px; }
+    .srcs { grid-template-columns: 1fr 1fr; }
+    .src, .src:nth-child(n+4) { grid-column: auto; padding: 10px 6px; font-size: 13px; }
+    .src:last-child { grid-column: 1 / -1; }
+    .ask { font-size: 16px; min-height: 110px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Где искать ответ: единый источник данных
+   Модуль 2, урок 2.1 · «От разрозненных документов к единой системе»
+   Кейс «Вкусный город», источники — из таблицы урока.
+   Пять вопросов: где лежит основная запись. Затем случай
+   расхождения: в отчёте 35 участников, в реестре 32.
+   ========================================================= */
+var SOURCES = ['Календарный план', 'Реестр фуд-траков', 'Финансовый реестр', 'Реестр рисков', 'Журнал изменений', 'Отчёт для спонсора', 'Чат команды'];
+
+/* copy — почему отчёт и чат не подходят именно здесь */
+var ITEMS = [
+  { q: 'Парк спрашивает, на какой неделе будет приёмка площадки.', key: 0, why: 'Сроки всех работ ведут в календарном плане. Доска задач и отчёты берут даты из него.',
+    copy: 'Там могла остаться старая дата: сроки меняют в календарном плане, а остальные документы берут их оттуда.' },
+  { q: 'Нужно узнать, сколько фуд-траков уже подписали договор.', key: 1, why: 'Статус каждого участника ведёт менеджер по партнёрам в реестре фуд-траков.',
+    copy: 'Число участников меняется каждый день. Точный статус каждого договора есть только в реестре фуд-траков.' },
+  { q: 'Согласовал ли спонсор установку второй сцены и с какого дня это решение действует?', key: 4, why: 'Согласованные изменения записывают в журнал: что решили, когда и кто утвердил. После этого обновляют план и бюджет.',
+    copy: 'Там это могли упомянуть или обсудить. Но утверждённое решение с датой фиксируют в журнале изменений.' },
+  { q: 'Сколько денег уже потратили на рекламу?', key: 2, why: 'Плановые и фактические расходы хранятся в финансовом реестре. Смета и отчёты используют его данные.',
+    copy: 'Там может быть сумма на тот день, когда о ней написали. Актуальные расходы — в финансовом реестре.' },
+  { q: 'Кто следит за тем, чтобы согласование с администрацией не затянулось, и что делать, если это случится?', key: 3, why: 'Возможная задержка — это риск. В реестре рисков у него есть ответственный и план действий.',
+    copy: 'Там риск могли упомянуть, но ответственный и план действий записаны в реестре рисков.' }
+];
+
+var CASE = 'Спонсор спрашивает, сколько фуд-траков уже подтвердили участие. В отчёте, который он получил, — <b>35</b>, в реестре фуд-траков — <b>32</b>. Отчёт собрали вручную в понедельник. Реестр ведёт менеджер по партнёрам: он вносит изменения после каждого разговора с участником, последний раз — сегодня.';
+
+var STEPS = [
+  { q: 'Какое число назвать спонсору?', a: '32, из реестра', options: [
+    { t: '35 — отчёт уже отправлен спонсору, число в нём согласовано', level: 'bad', fb: 'Отчёт — копия данных на понедельник. То, что его отправили, не делает число верным.' },
+    { t: '32 — реестр ведёт ответственный, и он обновлён сегодня', level: 'ok', fb: 'Реестр фуд-траков — основной источник: у него есть владелец и свежая дата обновления. Отчёт лишь показывает его данные.' },
+    { t: 'Пока никакое: сначала обзвонить всех и пересчитать заново', level: 'warn', fb: 'Проверить можно, если есть причина не доверять реестру. Но он обновлён сегодня, и обзвон участников ничего не добавит.' } ] },
+  { q: 'Что изменить, чтобы числа больше не расходились?', a: 'Брать число в отчёт прямо из реестра', options: [
+    { t: 'Брать число в отчёт прямо из реестра и указывать дату обновления', level: 'ok', fb: 'Число вводят один раз, в основном источнике. Отчёт его только показывает, а дата подсказывает, насколько оно свежее.' },
+    { t: 'Исправить в отчёте 35 на 32 и отправить его спонсору ещё раз', level: 'warn', fb: 'Сегодняшнюю ошибку это исправит. Но отчёт по-прежнему собирают вручную, и через неделю числа снова разойдутся.' },
+    { t: 'Попросить менеджера вносить число и в реестр, и в отчёт', level: 'bad', fb: 'Так появятся два места ввода. Рано или поздно одно из них забудут обновить — с этого проблема и началась.' } ] }
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', i: 0, ans: [], s: 0, acts: [] }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Где искать<span>ответ</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Вы руководите подготовкой фестиваля «Вкусный город». За день вам задали пять вопросов. Для каждого выберите основной источник — место, где лежит актуальная запись, а не её копия. В конце разберём случай, когда два документа противоречат друг другу.</p>'
+      + '<div class="feedback feedback--info mt-md">У каждого типа данных один основной источник. Остальные документы берут данные из него.</div>'
+      + nav('Начать →', "go('item')");
+  },
+  item: function () {
+    var it = ITEMS[state.i], a = state.ans[state.i], h = '<div class="srcs mt-sm">';
+    for (var k = 0; k < SOURCES.length; k++) {
+      var cls = 'card src';
+      if (a === undefined) cls += ' card--interactive';
+      else cls += ' opt--locked' + (k === it.key ? ' card--correct' : k === a ? ' card--wrong' : ' card--dimmed');
+      h += '<div class="' + cls + '" onclick="answer(' + k + ')">' + SOURCES[k] + '</div>';
+    }
+    h += '</div>';
+    var ok = a === it.key;
+    return progress('Вопрос', state.i + 1, 7, a !== undefined)
+      + '<div class="ask mt-sm">' + it.q + '</div>'
+      + '<div class="question-text mt-md">Где лежит основная запись?</div>' + h
+      + zone(a === undefined ? hint('Выберите источник — здесь появится разбор.')
+        : fb(ok ? 'ok' : 'bad', (ok ? 'Верно · ' : 'Неверно · основная запись: ') + SOURCES[it.key].toLowerCase(), a > 4 ? it.copy : it.why))
+      + nav(state.i < 4 ? 'Следующий вопрос →' : 'Далее: числа не сходятся →', 'next()', a === undefined);
+  },
+  conflict: function () {
+    var st = STEPS[state.s], act = state.acts[state.s];
+    return progress('Вопрос', 6 + state.s, 7, act !== undefined)
+      + '<div class="mt-sm"><div class="step-label">Числа не сходятся</div><p class="case-text">' + CASE + '</p></div>'
+      + '<div class="question-text mt-md">' + st.q + '</div>' + options(st.options, act, 'pick')
+      + zone(optFb(st.options, act)) + nav(state.s ? 'К итогам →' : 'Далее →', 'nextStep()', act === undefined);
+  },
+  final: function () {
+    var rows = '', miss = 0;
+    for (var k = 0; k < ITEMS.length; k++) {
+      var ok = state.ans[k] === ITEMS[k].key;
+      if (!ok) miss++;
+      rows += '<div class="sum-row"><div class="sum-row__t"><b>' + SOURCES[ITEMS[k].key] + '.</b> ' + ITEMS[k].q + '</div>' + mark(ok ? 'ok' : 'bad') + '</div>';
+    }
+    for (var s = 0; s < 2; s++) rows += '<div class="sum-row"><div class="sum-row__t"><b>' + STEPS[s].a + '.</b> ' + STEPS[s].q + '</div>' + mark(STEPS[s].options[state.acts[s]].level) + '</div>';
+    return '<h2 class="section-title">Ваш разбор</h2><div class="divider"></div>' + rows
+      + '<p class="sum-verdict mt-sm">' + (miss ? 'Источники вы нашли <b>не все</b>: верные ответы выделены в строках с крестиком.' : 'Основные источники вы находите <b>уверенно</b>.') + (STEPS[0].options[state.acts[0]].level === 'ok' && STEPS[1].options[state.acts[1]].level === 'ok' ? '' : ' А когда числа расходятся, верьте источнику и исправляйте не само число, а способ, которым оно попадает в отчёт.') + '</p>'
+      + '<div class="legend-box">Для каждого типа данных договоритесь о трёх вещах: <strong>где основная запись, кто её обновляет и как данные попадают в другие документы</strong>.</div>' + restartBtn();
+  }
+};
+
+function answer(k) { if (state.ans[state.i] !== undefined) return; state.ans[state.i] = k; render(false); }
+
+function next() { if (state.i < 4) { state.i++; render(true); } else go('conflict'); }
+
+function pick(k) { if (state.acts[state.s] !== undefined) return; state.acts[state.s] = k; render(false); }
+
+function nextStep() { if (state.s === 0) { state.s = 1; render(true); } else go('final'); }
+
+reset();
+render(true);
+</script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Как показать план — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 608px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 124px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  .sit { background: var(--white); border: 1.5px solid var(--border); border-left: 4px solid var(--dark); border-radius: var(--radius-md); padding: 12px 18px; min-height: 84px; display: flex; align-items: center; font-size: 15.5px; line-height: 1.5; color: var(--dark); }
+  .views { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .view { grid-column: span 2; padding: 12px 14px; }
+  .view:nth-child(n+4) { grid-column: span 3; }
+  .view b { display: block; font-size: 14px; line-height: 1.3; color: var(--dark); margin-bottom: 3px; }
+  .view span { display: block; font-size: 12.5px; line-height: 1.4; color: var(--slate); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 839px; }
+    .fb-zone { min-height: 170px; }
+    .views { grid-template-columns: 1fr; gap: 6px; }
+    .view, .view:nth-child(n+4) { grid-column: auto; padding: 9px 12px; }
+    .sit { min-height: 118px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Как показать план: пять ситуаций
+   Модуль 2, урок 2.2 · «Адаптивное и гибридное планирование»
+   Разные проекты; варианты — из таблицы урока «Ситуация —
+   подходящее представление». Жёлтый — сработает, но хуже.
+   ========================================================= */
+var VIEWS = [
+  { n: 'Список задач и вех', d: 'что сделать и к какому сроку' },
+  { n: 'Диаграмма Ганта и сетевой график', d: 'сроки и зависимости работ' },
+  { n: 'Дорожная карта и бэклог', d: 'крупные цели и очередь будущих задач' },
+  { n: 'Канбан-доска', d: 'этапы работы и число задач на каждом' },
+  { n: 'Календарный план и доска', d: 'твёрдые даты и гибкая часть вместе' }
+];
+
+/* warn — варианты, которые сработают, но хуже; no — почему не подходят остальные */
+var ITEMS = [
+  { t: 'Сеть аптек открывает новую точку 1 сентября. Ремонт, лицензия, поставка мебели и наём сотрудников зависят друг от друга.', key: 1,
+    why: 'Дата твёрдая, а связей много. График покажет, что сдвинется, если ремонт затянется, и у каких работ есть запас.',
+    warn: { 4: 'Даты и связи календарный план покажет. Но гибкой части в этом проекте нет, и доска станет вторым местом, где нужно обновлять статусы.' },
+    no: 'В этом варианте не видно зависимостей. О том, что задержка лицензии срывает открытие, команда узнает слишком поздно.' },
+  { t: 'Техподдержка банка чинит оборудование в отделениях. Заявки приходят каждый день, сколько их будет завтра, никто не знает.', key: 3,
+    why: 'Это непрерывный поток. Доска покажет, где заявки скапливаются, а ограничение на число работ не даст начинать всё сразу.',
+    warn: { 0: 'Заявки в списке не потеряются. Но будет не видно, на каком этапе они застревают и сколько их одновременно в работе.' },
+    no: 'Здесь нечего раскладывать по срокам заранее: состав работ меняется каждый день, и план придётся всё время переписывать.' },
+  { t: 'Отдел кадров готовит день открытых дверей: 12 дел, три ответственных, почти все дела не зависят друг от друга.', key: 0,
+    why: 'Проект небольшой, связи простые. Списка с датами и ответственными достаточно, и его можно собрать за час.',
+    warn: { 1: 'Сроки будут видны, но зависимостей почти нет. На настройку графика уйдёт больше времени, чем он сэкономит.', 3: 'Доска покажет, кто чем занят. Но важны даты, а их в списке с вехами видно лучше.' },
+    no: 'Для 12 простых дел это слишком сложно: на ведение плана уйдёт время, нужное для подготовки мероприятия.' },
+  { t: 'Завод ставит новую линию. Даты поставки и монтажа записаны в контракте, а обучение рабочих меняют после каждого пробного занятия.', key: 4,
+    why: 'Поставка и монтаж идут по твёрдым датам, обучение уточняется по ходу. Каждую часть показывают по-своему, а связывают общими вехами.',
+    warn: { 1: 'Поставку и монтаж график покажет хорошо. Но обучение меняется после каждого занятия, и эту часть придётся постоянно переделывать.' },
+    no: 'Такой вид подходит только для одной части проекта: либо для твёрдых дат, либо для меняющегося обучения. Вторая часть останется без контроля.' },
+  { t: 'Команда делает приложение для записи к врачу. Цели на полгода понятны, а функции уточняют после каждого показа пациентам.', key: 2,
+    why: 'На дорожной карте видны крупные цели, а бэклог — очередь будущих задач — можно менять после каждого показа, не переписывая весь план.',
+    warn: { 3: 'Текущие задачи доска покажет. Но без дорожной карты не видно, приближают ли они команду к целям на полгода.', 4: 'Доска для меняющихся функций подойдёт. Но контрактных дат здесь нет, и подробный календарный план придётся править после каждого показа.' },
+    no: 'В этом варианте функции нужно расписать заранее. После первого же показа пациентам план устареет.' }
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', i: 0, ans: [] }; }
+
+function levelOf(i) { var it = ITEMS[i], a = state.ans[i]; return a === it.key ? 'ok' : it.warn[a] ? 'warn' : 'bad'; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+var SCREENS = {
+  intro: function () {
+    var h = '';
+    for (var k = 0; k < VIEWS.length; k++) h += '<div class="def"><b>' + VIEWS[k].n + '</b> — ' + VIEWS[k].d + '.</div>';
+    return '<h1 class="page-title">Как показать<span>план</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Один и тот же план можно вести по-разному. Прочитайте пять ситуаций и для каждой выберите вид, который подходит лучше всего.</p>'
+      + '<div class="card mt-md"><div class="defs">' + h + '</div></div>' + nav('Начать →', "go('item')");
+  },
+  item: function () {
+    var it = ITEMS[state.i], a = state.ans[state.i], done = a !== undefined, lv = done ? levelOf(state.i) : '', h = '<div class="views mt-sm">';
+    for (var k = 0; k < VIEWS.length; k++) {
+      var cls = 'card view';
+      if (!done) cls += ' card--interactive';
+      else cls += ' opt--locked' + (k === it.key ? ' card--correct' : k === a ? (lv === 'warn' ? ' card--warning' : ' card--wrong') : ' card--dimmed');
+      h += '<div class="' + cls + '" onclick="answer(' + k + ')"><b>' + VIEWS[k].n + '</b><span>' + VIEWS[k].d + '</span></div>';
+    }
+    h += '</div>';
+    var best = ' Лучше подойдёт: ' + VIEWS[it.key].n.toLowerCase().replace('ганта', 'Ганта') + '.';
+    return progress('Ситуация', state.i + 1, ITEMS.length, done)
+      + '<div class="sit mt-sm">' + it.t + '</div><div class="question-text mt-md">Как лучше показать план?</div>' + h
+      + zone(!done ? hint('Выберите вариант — здесь появится разбор.') : lv === 'ok' ? fb('ok', '', it.why) : lv === 'warn' ? fb('warn', '', it.warn[a] + best) : fb('bad', '', it.no + best))
+      + nav(state.i < ITEMS.length - 1 ? 'Следующая ситуация →' : 'К итогам →', 'next()', !done);
+  },
+  final: function () {
+    var rows = '', bad = 0, warn = 0, S = ['Открытие аптеки', 'Техподдержка банка', 'День открытых дверей', 'Новая линия на заводе', 'Приложение для записи к врачу'];
+    for (var k = 0; k < ITEMS.length; k++) {
+      var l = levelOf(k);
+      if (l === 'bad') bad++;
+      if (l === 'warn') warn++;
+      rows += '<div class="sum-row"><div class="sum-row__t"><b>' + S[k] + '.</b> ' + VIEWS[ITEMS[k].key].n + '</div>' + mark(l) + '</div>';
+    }
+    return '<h2 class="section-title">Ваш разбор</h2><div class="divider"></div>' + rows
+      + '<p class="sum-verdict mt-sm">' + (bad ? 'Есть ситуации, где выбранный вид <b>не покажет главного</b>. Они отмечены крестиком.' : warn ? 'Все ваши планы <b>будут работать</b>, но в отмеченных случаях есть вариант удобнее.' : 'Вид плана вы подбираете <b>уверенно</b>.') + '</p>'
+      + '<div class="legend-box">Чтобы выбрать вид, ответьте на три вопроса: <strong>насколько тверды сроки, насколько ясен состав работ и как работы связаны</strong>. Если части проекта отличаются, показывайте их по-разному и связывайте общими вехами.</div>' + restartBtn();
+  }
+};
+
+function answer(k) { if (state.ans[state.i] !== undefined) return; state.ans[state.i] = k; render(false); }
+
+function next() { if (state.i < ITEMS.length - 1) { state.i++; render(true); } else go('final'); }
+
+reset();
+render(true);
+</script>
+</body>
+</html>
