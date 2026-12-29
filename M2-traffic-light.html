@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Светофор проекта — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 886px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 101px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  /* ─── Показатели панели ─── */
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 13px; line-height: 1.45; color: var(--slate); }
+  .rules b { color: var(--dark); }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; flex-shrink: 0; }
+  .dot--g { background: var(--green); } .dot--y { background: #E0A800; } .dot--r { background: var(--red); } .dot--n { background: #9AA3A9; }
+  .inds { display: flex; flex-direction: column; gap: 8px; }
+  .inds + .fb-zone { min-height: 126px; }
+  .ind { padding: 10px 14px; }
+  .ind--checked { cursor: pointer; }
+  .ind--open { box-shadow: 0 0 0 2px var(--dark); }
+  .ind__top { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 24px; font-size: 13.5px; line-height: 1.4; color: var(--slate); }
+  .ind__top b { color: var(--dark); }
+  .ind__res { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .ind__rule { font-size: 12.5px; line-height: 1.45; color: var(--slate); }
+  .cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 7px; }
+  .col { font-family: var(--font-body); font-size: 12.5px; font-weight: 600; color: var(--dark); background: var(--white); border: 1.5px solid var(--border); border-radius: 6px; padding: 6px 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .col:hover { border-color: var(--dark); }
+  .col--on { border-color: var(--dark); background: var(--sand); }
+  .ind--checked .col { pointer-events: none; opacity: .4; }
+  .ind--checked .col--key { opacity: 1; border-color: var(--dark); background: var(--sand); }
+  .ind--checked .col--miss { opacity: 1; border-style: dashed; text-decoration: line-through; }
+  .panel { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 13.5px; line-height: 1.4; color: var(--slate); }
+  .panel div { display: flex; align-items: center; }
+  .panel .mark { width: 20px; height: 20px; font-size: 10px; margin-left: 8px; }
+  .real { border-left: 3px solid var(--red); padding: 2px 0 2px 14px; font-size: 14.5px; line-height: 1.6; color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1330px; }
+    .fb-zone, .inds + .fb-zone { min-height: 172px; }
+    .rules, .panel { grid-template-columns: 1fr; }
+    .cols { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Светофор проекта: панель на конец недели 6
+   Модуль 2, урок 2.4 · «Цифровая панель проекта»
+   Кейс «Вкусный город», показатели, допуски и ключ — от эксперта.
+   Шаги 1–2: цвет каждого показателя. Шаг 3: общий статус.
+   Шаг 4: с чем обратиться к спонсору.
+   ========================================================= */
+var COLORS = [
+  { c: 'g', t: 'Зелёный', d: 'всё в пределах нормы' },
+  { c: 'y', t: 'Жёлтый', d: 'руководитель справится сам' },
+  { c: 'r', t: 'Красный', d: 'нужно решение спонсора' },
+  { c: 'n', t: 'Серый', d: 'нет актуальных данных' }
+];
+
+/* key — номер верного цвета в COLORS */
+var INDS = [
+  { name: 'Набор фуд-траков', val: 'план 40, подтвердили 32', rule: '40 и больше — норма. От 30 до 39 — действует руководитель. Меньше 30 — решает спонсор.', key: 1,
+    why: '32 участника — это меньше плана, но больше 30. С таким отклонением руководитель проекта работает сам.' },
+  { name: 'Окончание набора', val: 'план — неделя 6, прогноз — неделя 7', rule: 'Сдвига нет — норма. Одна неделя при сохранённом запасе — действует руководитель. Больше — решает спонсор.', key: 1,
+    why: 'Набор закончится на неделю позже, но запас времени до фестиваля сохранился. Это уровень руководителя проекта.' },
+  { name: 'Приёмка площадки', val: 'план — неделя 9, прогноз — неделя 10', rule: 'Сдвига нет — норма. Одна неделя при сохранённом запасе — действует руководитель. Больше или под угрозой дата фестиваля — решает спонсор.', key: 1,
+    why: 'Приёмка сдвинулась на неделю вслед за набором. Дате фестиваля это не угрожает, поэтому руководитель проекта справится сам.' },
+  { name: 'Дата фестиваля', val: 'план — неделя 16, прогноз — неделя 16', rule: 'Переносить нельзя. Если появилась угроза переноса, решает спонсор.', key: 0,
+    why: 'Набор и приёмка сдвинулись, но запаса времени хватает: фестиваль по прогнозу пройдёт в срок.' },
+  { name: 'Загрузка менеджера по партнёрам', val: '48 часов при доступных 40 (120%), передать работу в команде некому', rule: 'До 100% — норма. Выше — действует руководитель, если может передать работу в команде. Если не может — решает спонсор.', key: 2,
+    why: 'Загрузка выше нормы, и передать работу некому. Дополнительного сотрудника может выделить только спонсор.' },
+  { name: 'Загрузка маркетолога', val: '24 часа при доступных 40 (60%), задачи выполняет', rule: 'До 100%, если задачи выполняются, — норма.', key: 0,
+    why: 'Задачи маркетолог выполняет, загрузка в пределах нормы. Свободные часы — не отклонение.' },
+  { name: 'Расходы', val: 'последние данные — на конец недели 3', rule: 'Отклонение от бюджета до 5% — норма. От 5 до 10% — действует руководитель. Больше 10% — решает спонсор.', key: 3,
+    why: 'Данным три недели. Какое сейчас отклонение, неизвестно, поэтому ставить зелёный нельзя. Сначала нужны свежие данные.' }
+];
+
+var GROUPS = [
+  { title: 'Набор и сроки', from: 0, to: 4, note: 'Запас времени между приёмкой площадки и фестивалем пока сохраняется.' },
+  { title: 'Люди и деньги', from: 4, to: 7, note: 'Все показатели оценивают на конец недели 6.' }
+];
+
+var STEPS = [
+  { label: 'Общий статус', q: 'Какой общий статус у проекта?', options: [
+    { t: 'Жёлтый: с большей частью отклонений руководитель справится сам', level: 'bad', fb: 'Если считать цвета или брать средний, серьёзная угроза теряется. Общий статус определяют по самым важным показателям, а один из них красный.' },
+    { t: 'Зелёный: дата фестиваля не сдвинулась, и запас времени есть', level: 'bad', fb: 'Дата пока сохраняется, но план набора под угрозой. Если показать спонсору зелёный, он не узнает, что нужно его решение.' },
+    { t: 'Красный: перегрузку менеджера не снять без решения спонсора', level: 'ok', fb: 'Перегрузка менеджера создаёт угрозу выполнению плана набора участников. Руководитель проекта сам её не устранит.' },
+    { t: 'Серый: без свежих данных о расходах судить о проекте рано', level: 'bad', fb: 'Данные о расходах нужно запросить. Но остальные показатели свежие, и главная угроза по ним уже видна.' } ] },
+  { label: 'Решение спонсора', q: 'С чем обратиться к спонсору?', options: [
+    { t: 'Предложить снизить план набора с 40 фуд-траков до 32, которые уже есть', level: 'bad', fb: 'Набор ещё идёт, по прогнозу он закончится в конце недели 7. Снижать план рано, а перегрузка менеджера от этого не исчезнет.' },
+    { t: 'Попросить до начала недели 7 выделить сотрудника на 8 часов', level: 'ok', fb: 'Менеджеру не хватает как раз 8 часов. Спонсору понятно, что нужно решить, в каком объёме и к какому сроку.' },
+    { t: 'Сообщить о перегрузке и вернуться к вопросу в следующем отчёте', level: 'bad', fb: 'Спонсор узнает о проблеме, но не поймёт, что от него требуется. До следующего отчёта пройдёт две недели, и всё это время менеджер будет перегружен.' } ] }
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', g: 0, sel: [], checked: [], open: 0, s: 0, acts: [] }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/([A-Z])-(\d\d)/g, '$1\u2011$2').replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function dot(k) { return '<span class="dot dot--' + COLORS[k].c + '"></span>'; }
+
+function rules() {
+  var h = '<div class="rules">';
+  for (var k = 0; k < 4; k++) h += '<div>' + dot(k) + '<b>' + COLORS[k].t + '</b> — ' + COLORS[k].d + '</div>';
+  return h + '</div>';
+}
+
+function indCard(i) {
+  var it = INDS[i], done = state.checked[state.g], ok = state.sel[i] === it.key, h = '';
+  for (var k = 0; k < 4; k++) {
+    var cls = 'col';
+    if (!done) cls += state.sel[i] === k ? ' col--on' : '';
+    else if (k === it.key) cls += ' col--key';
+    else if (k === state.sel[i]) cls += ' col--miss';
+    h += '<button class="' + cls + '" onclick="setColor(' + i + ',' + k + ')">' + dot(k) + COLORS[k].t + '</button>';
+  }
+  return '<div class="card ind' + (done ? ' ind--checked' + (state.open === i ? ' ind--open' : '') : '') + '"' + (done ? ' onclick="openInd(' + i + ')"' : '') + '>'
+    + '<div class="ind__top"><span><b>' + it.name + ':</b> ' + it.val + '</span>' + (done ? '<span class="ind__res">Почему? ›' + mark(ok ? 'ok' : 'bad') + '</span>' : '') + '</div>'
+    + '<div class="ind__rule">' + it.rule + '</div><div class="cols">' + h + '</div></div>';
+}
+
+function indFb() {
+  var it = INDS[state.open], ok = state.sel[state.open] === it.key;
+  return '<div class="fb-note">Нажмите на показатель, чтобы увидеть разбор.</div>'
+    + fb(ok ? 'ok' : 'bad', (ok ? 'Верно · ' : 'Неверно · здесь нужен ') + COLORS[it.key].t.toLowerCase(), it.why);
+}
+
+/* Панель с верными цветами; marks — показать, где слушатель ошибся */
+function panel(marks) {
+  var h = '<div class="panel">';
+  for (var i = 0; i < INDS.length; i++) h += '<div>' + dot(INDS[i].key) + '<span>' + INDS[i].name + ' — ' + COLORS[INDS[i].key].t.toLowerCase() + '</span>' + (marks ? mark(state.sel[i] === INDS[i].key ? 'ok' : 'bad') : '') + '</div>';
+  return h + '</div>';
+}
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Светофор<span>проекта</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Вы руководите подготовкой фестиваля «Вкусный город». Закончилась неделя 6, пора обновить панель проекта и отправить отчёт спонсору. Поставьте цвет семи показателям, определите общий статус и решите, с чем обратиться к спонсору.</p>'
+      + '<div class="card mt-md">' + rules() + '</div>'
+      + '<div class="feedback feedback--info mt-md">У каждого показателя свой допуск: он подсказывает, какое отклонение считать нормой, а какое нет.</div>'
+      + nav('Начать →', "go('colors')");
+  },
+  colors: function () {
+    var g = GROUPS[state.g], done = state.checked[state.g], h = '', all = true;
+    for (var i = g.from; i < g.to; i++) { h += indCard(i); if (state.sel[i] === undefined) all = false; }
+    return progress('Шаг', 1 + state.g, 4, done)
+      + '<div class="mt-sm"><div class="step-label">' + g.title + '</div><p class="case-text">' + g.note + '</p></div>'
+      + '<div class="mt-sm">' + rules() + '</div><div class="inds mt-sm">' + h + '</div>'
+      + zone(done ? indFb() : hint('Поставьте цвет каждому показателю и нажмите «Проверить» — здесь появится разбор.'))
+      + (done ? nav(state.g ? 'Далее: общий статус →' : 'Далее: люди и деньги →', 'nextGroup()') : nav('Проверить', 'check()', !all));
+  },
+  status: function () {
+    var st = STEPS[state.s], act = state.acts[state.s];
+    return progress('Шаг', 3 + state.s, 4, act !== undefined)
+      + '<div class="mt-sm"><div class="step-label">' + st.label + '</div><p class="case-text">Панель на конец недели 6:</p></div><div class="card mt-sm">' + panel(false) + '</div>'
+      + '<div class="question-text mt-md">' + st.q + '</div>' + options(st.options, act, 'pick')
+      + zone(optFb(st.options, act)) + nav(state.s ? 'Как было на самом деле →' : 'Далее →', 'nextStep()', act === undefined);
+  },
+  final: function () {
+    var miss = 0, s0 = STEPS[0].options[state.acts[0]].level, s1 = STEPS[1].options[state.acts[1]].level;
+    for (var i = 0; i < INDS.length; i++) if (state.sel[i] !== INDS[i].key) miss++;
+    var good = s0 === 'ok' && s1 === 'ok';
+    var v = !miss && good ? 'Вы оценили проект <b>так же, как команда</b>.'
+      : !miss ? 'Цвета показателей вы расставили <b>верно</b>, а в выводах для спонсора разошлись с командой.'
+      : good ? 'Общий статус и запрос спонсору у вас <b>такие же, как у команды</b>. Показатели, где цвет был другим, отмечены крестиком.'
+      : 'Показатели, где цвет был другим, отмечены крестиком. В выводах для спонсора вы тоже разошлись с командой.';
+    return '<h2 class="section-title">Как было на самом деле</h2><div class="divider"></div>'
+      + '<div class="card">' + panel(true) + '</div>'
+      + '<p class="real mt-md">Общий статус проекта — красный. Перегрузка менеджера создаёт угрозу выполнению плана набора участников. Для устранения отклонения требуется решение спонсора о выделении дополнительного ресурса.</p>'
+      + '<div class="sum-row mt-sm"><div class="sum-row__t"><b>Общий статус.</b> Красный</div>' + mark(s0) + '</div>'
+      + '<div class="sum-row"><div class="sum-row__t"><b>Запрос спонсору.</b> До начала недели 7 выделить сотрудника на 8 часов</div>' + mark(s1) + '</div>'
+      + '<p class="sum-verdict mt-sm">' + v + '</p>'
+      + '<p class="sum-verdict mt-sm">Свежие данные о расходах руководитель проекта запросил отдельно: пока их нет, показатель остаётся серым.</p>'
+      + '<div class="legend-box">Не выводите общий статус как средний цвет. Найдите <strong>самую серьёзную угрозу</strong> и напишите, <strong>кто и до какого срока</strong> должен принять решение.</div>' + restartBtn();
+  }
+};
+
+function setColor(i, k) { if (state.checked[state.g]) return; state.sel[i] = k; render(false); }
+
+function openInd(i) { state.open = i; render(false); }
+
+/* После проверки сразу открываем разбор первой ошибки, а если ошибок нет — первого показателя */
+function check() {
+  var g = GROUPS[state.g];
+  state.checked[state.g] = true; state.open = g.from;
+  for (var i = g.to - 1; i >= g.from; i--) if (state.sel[i] !== INDS[i].key) state.open = i;
+  render(false);
+}
+
+function nextGroup() { if (state.g === 0) { state.g = 1; render(true); } else go('status'); }
+
+function pick(k) { if (state.acts[state.s] !== undefined) return; state.acts[state.s] = k; render(false); }
+
+function nextStep() { if (state.s === 0) { state.s = 1; render(true); } else go('final'); }
+
+reset();
+render(true);
+</script>
+</body>
+</html>

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Проверка пакета работ — Проектное управление</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ─── Экран: фиксированная высота, чтобы iframe не прыгал ─── */
+  .screen { min-height: 826px; }
+  /* Кнопка идёт сразу под контентом, запас высоты остаётся под ней */
+  .screen__body { display: flex; flex-direction: column; }
+  .step-label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 4px; }
+  .case-text { font-size: 14px; line-height: 1.6; color: var(--slate); }
+  .case-text b { color: var(--dark); }
+
+  /* ─── Варианты ответа ─── */
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .opt { padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--dark); }
+  .opt--locked { cursor: default; pointer-events: none; }
+
+  /* ─── Зона разбора: место зарезервировано заранее ─── */
+  .fb-zone { min-height: 101px; }
+  .fb-zone .hint { font-size: 13px; line-height: 1.5; color: var(--slate); text-align: center; padding: 18px 10px; border: 1.5px dashed var(--border); border-radius: var(--radius-md); }
+  .fb-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin-bottom: 6px; }
+
+  /* ─── Вводный и итоговый экраны ─── */
+  .defs { display: flex; flex-direction: column; gap: 8px; }
+  .def { font-size: 14px; line-height: 1.5; color: var(--slate); }
+  .def b { color: var(--dark); }
+  .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--slate); }
+  .sum-row__t { flex: 1; }
+  .sum-row__t b { color: var(--dark); }
+  .mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .mark--ok   { background: var(--green-bg); border: 1.5px solid var(--green); color: var(--green); }
+  .mark--warn { background: var(--amber-bg); border: 1.5px solid var(--amber); color: var(--amber); }
+  .mark--bad  { background: var(--red-bg);   border: 1.5px solid var(--red);   color: var(--red); }
+  .sum-verdict { font-size: 14px; line-height: 1.65; color: var(--slate); }
+  .sum-verdict b { color: var(--dark); }
+
+  /* ─── Что известно на дату сверки ─── */
+  .facts { margin: 6px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.55; color: var(--slate); }
+  .facts li + li { margin-top: 4px; }
+  .facts b { color: var(--dark); }
+
+  /* ─── Записи из документов ─── */
+  .recs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .recs + .fb-zone { min-height: 126px; }
+  .rec { padding: 12px 14px; display: flex; flex-direction: column; }
+  .rec__head { font-size: 13.5px; font-weight: 700; line-height: 1.35; color: var(--dark); }
+  .rec__body { font-size: 13.5px; line-height: 1.5; color: var(--slate); margin-top: 4px; }
+  .rec__meta { font-size: 12px; line-height: 1.4; color: var(--slate); margin-top: 4px; }
+  .rec__tag { margin-top: auto; padding-top: 6px; min-height: 24px; font-size: 12px; font-weight: 700; line-height: 1.4; color: var(--slate); display: flex; justify-content: space-between; gap: 8px; }
+  .rec--checked { cursor: pointer; }
+  .rec--open { box-shadow: 0 0 0 2px var(--dark); }
+  .now { border-left: 3px solid var(--dark); padding: 2px 0 2px 14px; font-size: 14px; line-height: 1.55; color: var(--slate); }
+  .now b { color: var(--dark); }
+  .was { padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; line-height: 1.5; color: var(--slate); display: flex; align-items: center; gap: 10px; }
+  .was__t { flex: 1; }
+  .was b { color: var(--dark); }
+
+  @media (max-width: 560px) {
+    .screen { min-height: 1320px; }
+    .fb-zone { min-height: 147px; }
+    .recs + .fb-zone { min-height: 193px; }
+    .recs { grid-template-columns: 1fr; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script src="common.js"></script>
+<script>
+/* =========================================================
+   Проверка пакета работ 1.3
+   Модуль 2, урок 2.3 · «Как проверить согласованность цифровой документации»
+   Кейс «Вкусный город», данные и ключ — от эксперта.
+   Шаг 1: найти записи, которые не сходятся с решениями команды.
+   Шаги 2–4: решить, как исправить каждую и что сохранить.
+   ========================================================= */
+var FACTS = [
+  '<b>Набор фуд-траков</b> закончится на неделю позже: в конце недели 7, а не 6. Монтаж начинают сразу после набора, он занимает две недели.',
+  '<b>Доставка оборудования</b> подорожала на 30 000 ₽. Спонсор согласовал это в конце недели 5. Длительность монтажа не изменилась.',
+  '<b>За монтаж</b> теперь отвечает менеджер площадки, а не координатор. Вы утвердили это на встрече в конце недели 6, решение есть в протоколе.'
+];
+
+var RECORDS = [
+  { head: 'Календарный план · T-13', body: 'Монтаж. Базовый срок: недели 6–8. Прогноз: недели 6–8', meta: 'Обновлено в конце недели 5, ведёт руководитель проекта', fix: true,
+    why: 'Набор закончится в конце недели 7, поэтому монтаж раньше не начать. Прогноз в плане остался прежним.' },
+  { head: 'Смета · C-13', body: 'Исходная сумма: 350 000 ₽. Действующая: 350 000 ₽', meta: 'Обновлено в конце недели 5, до решения спонсора, ведёт финансовый ответственный', fix: true,
+    why: 'Спонсор уже согласовал дополнительные 30 000 ₽, а действующая сумма в смете прежняя: её обновляли до этого решения.' },
+  { head: 'Журнал изменений · CH-01', body: 'Доставка: +30 000 ₽, срок монтажа прежний. Согласовано спонсором', meta: 'Обновлено в конце недели 5, ведёт руководитель проекта', fix: false,
+    why: 'Сумма, срок и решение спонсора записаны верно. Монтаж сдвигается из-за набора фуд-траков, а не из-за доставки, поэтому здесь менять нечего.' },
+  { head: 'Назначения · A-13', body: 'Ответственный за монтаж: координатор площадки', meta: 'Обновлено в конце недели 5, ведёт руководитель проекта', fix: true,
+    why: 'В конце недели 6 ответственным стал менеджер площадки. Решение есть в протоколе, но в назначения его не перенесли.' }
+];
+
+var STEPS = [
+  { rec: 0, name: 'Календарный план', base: 'Набор закончится в конце недели 7, монтаж занимает две недели.', q: 'Как записать срок монтажа?', options: [
+    { t: 'Базовый срок: недели 7–9. Прогноз: недели 7–9', level: 'bad', fb: 'Прогноз верный. Но исходный срок стёрт, и по плану уже не видно, что монтаж задерживается на неделю.' },
+    { t: 'Базовый срок: недели 6–8. Прогноз: недели 7–9', level: 'ok', fb: 'Прогноз показывает, чего ждать сейчас, а базовый срок — с чем сравнивать. Видно отклонение: одна неделя.' },
+    { t: 'Базовый срок: недели 6–8. Прогноз: недели 6–8, в примечании — «возможна задержка»', level: 'bad', fb: 'Отчёты берут дату из поля «Прогноз», а не из примечания. В них останется старый срок, хотя новый уже известен.' } ] },
+  { rec: 1, name: 'Смета', base: 'Спонсор согласовал дополнительные 30 000 ₽ на доставку, запись CH-01.', q: 'Какие суммы должны быть в смете?', options: [
+    { t: 'Исходная: 350 000 ₽. Действующая: 350 000 ₽, пока подрядчик не выставит счёт', level: 'bad', fb: 'Изменение действует с момента согласования, а не со дня оплаты. До счёта все будут считать, что бюджет прежний.' },
+    { t: 'Исходная: 380 000 ₽. Действующая: 380 000 ₽, со ссылкой на CH-01', level: 'bad', fb: 'Действующая сумма верная. Но исходная стёрта, и уже не видно, с какой суммы начинали и на сколько подорожал монтаж.' },
+    { t: 'Исходная: 350 000 ₽. Действующая: 380 000 ₽, со ссылкой на CH-01', level: 'ok', fb: 'Видно, сколько планировали, сколько нужно теперь и каким решением изменили сумму.' } ] },
+  { rec: 3, name: 'Назначения', base: 'Менеджер площадки назначен ответственным, это записано в протоколе недели 6.', q: 'Кого указать ответственным за монтаж?', options: [
+    { t: 'Менеджера площадки, с датой решения и ссылкой на протокол', level: 'ok', fb: 'Команда видит, к кому идти с вопросами по монтажу, а по ссылке можно проверить, когда и кем это решено.' },
+    { t: 'Менеджера и координатора площадки, чтобы никто не потерялся', level: 'bad', fb: 'Когда ответственных двое, каждый может решить, что вопросом займётся другой. По протоколу за монтаж отвечает менеджер площадки.' },
+    { t: 'Координатора площадки, пока он не передаст менеджеру все дела', level: 'bad', fb: 'Решение уже действует. Если дела передают постепенно, срок передачи записывают отдельно, а ответственный в документе — менеджер площадки.' } ] }
+];
+
+var REAL = [
+  '<b>Календарный план.</b> Базовый срок оставили: недели 6–8. Прогноз изменили на недели 7–9.',
+  '<b>Смета.</b> Исходную сумму 350 000 ₽ сохранили. Действующей стала 380 000 ₽ по решению CH-01.',
+  '<b>Журнал изменений.</b> Запись CH-01 была верной, её не трогали.',
+  '<b>Назначения.</b> Ответственным указали менеджера площадки по протоколу недели 6.'
+];
+
+var state;
+
+function reset() { state = { screen: 'intro', sel: [], checked: false, open: 0, s: 0, acts: [] }; }
+
+/* ─── Общие функции ─────────────────────────────────────── */
+
+/* Неразрывные пробелы: обрабатываем только текст, теги не трогаем */
+function nb(s) {
+  var parts = s.split(/(<[^>]*>)/);
+  for (var p = 0; p < parts.length; p += 2) {
+    for (var k = 0; k < 2; k++) parts[p] = parts[p].replace(/(^|[\s(«„])([а-яёА-ЯЁ]{1,2}) /g, '$1$2\u00a0');
+    parts[p] = parts[p].replace(/([A-Z])-(\d\d)/g, '$1\u2011$2').replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2');
+    parts[p] = parts[p].replace(/ — /g, '\u00a0— ').replace(/(\d) (?=\d|[а-яё₽%])/g, '$1\u00a0').replace(/тыс\. ₽/g, 'тыс.\u00a0₽');
+  }
+  return parts.join('');
+}
+
+var FB_CLASS = { ok: 'success', warn: 'warning', bad: 'error' };
+var FB_HEAD = { ok: 'Верно', warn: 'Допустимо, но не лучший вариант', bad: 'Неверно' };
+var MARK = { ok: '✓', warn: '~', bad: '✕' };
+
+function fb(level, head, text) {
+  return '<div class="feedback feedback--' + FB_CLASS[level] + '"><div class="feedback__head">' + (head || FB_HEAD[level]) + '</div><div>' + text + '</div></div>';
+}
+
+function hint(text) { return '<div class="hint">' + text + '</div>'; }
+
+function zone(html) { return '<div class="fb-zone mt-sm">' + html + '</div>'; }
+
+function mark(level) { return '<span class="mark mark--' + level + '">' + MARK[level] + '</span>'; }
+
+function nav(text, action, disabled) {
+  return '<div class="nav-bar"><button class="btn btn--primary btn--full" onclick="' + action + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button></div>';
+}
+
+function restartBtn() { return '<button class="btn btn--secondary btn--full" onclick="restart()">Пройти заново</button>'; }
+
+function progress(label, cur, total, answered) {
+  return '<div class="progress"><div class="progress__meta"><span class="progress__label">' + label + '</span>'
+    + '<span class="progress__fraction"><em>' + cur + '</em> / ' + total + '</span></div>'
+    + '<div class="progress__track"><div class="progress__fill" style="width:' + ((cur - (answered ? 0 : 1)) / total * 100) + '%"></div></div></div>';
+}
+
+/* Варианты с уровнями ok / warn / bad; act — номер выбранного */
+function options(opts, act, fn) {
+  var h = '<div class="options mt-sm">';
+  for (var k = 0; k < opts.length; k++) {
+    var cls = 'card opt', l = opts[k].level;
+    if (act === undefined) cls += ' card--interactive';
+    else {
+      cls += ' opt--locked';
+      if (l === 'ok') cls += ' card--correct';
+      else if (k === act) cls += l === 'warn' ? ' card--warning' : ' card--wrong';
+      else cls += ' card--dimmed';
+    }
+    h += '<div class="' + cls + '" onclick="' + fn + '(' + k + ')">' + opts[k].t + '</div>';
+  }
+  return h + '</div>';
+}
+
+function optFb(opts, act, text) {
+  if (act === undefined) return hint(text || 'Выберите вариант — здесь появится разбор.');
+  return fb(opts[act].level, opts[act].head, opts[act].fb);
+}
+
+function render(anim) {
+  document.getElementById('app').innerHTML = '<div class="page-wrap--compact screen' + (anim ? ' anim-fade-up' : '') + '"><div class="screen__body">'
+    + nb(SCREENS[state.screen]()) + '</div></div>';
+  notifyHeight();
+}
+
+function go(screen) { state.screen = screen; render(true); }
+
+function restart() { reset(); render(true); }
+
+/* ─── Экраны ────────────────────────────────────────────── */
+
+function recOk(k) { return !!state.sel[k] === RECORDS[k].fix; }
+
+function recCard(k) {
+  var r = RECORDS[k], cls = 'card rec', tag;
+  if (!state.checked) {
+    cls += ' card--interactive' + (state.sel[k] ? ' card--selected' : '');
+    tag = state.sel[k] ? '✓ Нужно исправить' : '';
+  } else {
+    cls += ' rec--checked ' + (recOk(k) ? 'card--correct' : 'card--wrong') + (state.open === k ? ' rec--open' : '');
+    tag = '<span>' + (r.fix ? 'Нужно исправить' : 'Запись верна') + '</span><span>Почему? ›</span>';
+  }
+  return '<div class="' + cls + '" onclick="tapRec(' + k + ')"><div class="rec__head">' + r.head + '</div><div class="rec__body">' + r.body
+    + '</div><div class="rec__meta">' + r.meta + '</div><div class="rec__tag">' + tag + '</div></div>';
+}
+
+function recFb() {
+  var r = RECORDS[state.open], ok = recOk(state.open);
+  return '<div class="fb-note">Нажмите на запись, чтобы увидеть разбор.</div>'
+    + fb(ok ? 'ok' : 'bad', (ok ? 'Верно · ' : 'Неверно · ') + (r.fix ? 'эту запись нужно исправить' : 'эту запись менять не нужно'), r.why);
+}
+
+var SCREENS = {
+  intro: function () {
+    return '<h1 class="page-title">Проверка<span>пакета работ</span></h1><div class="divider"></div>'
+      + '<p class="lead-text">Вы руководите подготовкой фестиваля «Вкусный город». Заканчивается неделя 6, скоро монтаж площадки — пакет работ 1.3. Перед ним вы сверяете четыре записи с этим кодом: в плане, смете, журнале изменений и назначениях.</p>'
+      + '<div class="card mt-md"><div class="defs"><div class="def"><b>1. Найдите расхождения.</b> Отметьте записи, которые не сходятся с решениями команды.</div><div class="def"><b>2. Исправьте записи.</b> Решите, что в каждой изменить, а что сохранить.</div></div></div>'
+      + '<div class="feedback feedback--info mt-md">Базовый срок — тот, который утвердили в начале. Прогноз — тот, которого ждут сейчас. «Недели 6–8» значит: с конца недели 6 до конца недели 8.</div>'
+      + nav('Начать →', "go('check')");
+  },
+  check: function () {
+    var facts = '', recs = '', any = false;
+    for (var f = 0; f < FACTS.length; f++) facts += '<li>' + FACTS[f] + '</li>';
+    for (var k = 0; k < RECORDS.length; k++) { recs += recCard(k); if (state.sel[k]) any = true; }
+    return progress('Шаг', 1, 4, state.checked)
+      + '<div class="mt-sm"><div class="step-label">Что известно на конец недели 6</div><ul class="facts">' + facts + '</ul></div>'
+      + '<div class="question-text mt-md">Какие записи нужно исправить? Отметьте все.</div><div class="recs mt-sm">' + recs + '</div>'
+      + zone(state.checked ? recFb() : hint('Отметьте записи и нажмите «Проверить» — здесь появится разбор.'))
+      + (state.checked ? nav('Далее: исправить записи →', "go('fix')") : nav('Проверить', 'check()', !any));
+  },
+  fix: function () {
+    var st = STEPS[state.s], act = state.acts[state.s];
+    return progress('Шаг', 2 + state.s, 4, act !== undefined)
+      + '<div class="mt-sm"><div class="step-label">' + RECORDS[st.rec].head + '</div><div class="now mt-sm"><b>Сейчас в документе.</b> ' + RECORDS[st.rec].body + '.<br><b>Что изменилось.</b> ' + st.base + '</div></div>'
+      + '<div class="question-text mt-md">' + st.q + '</div>' + options(st.options, act, 'pick')
+      + zone(optFb(st.options, act)) + nav(state.s < 2 ? 'Следующая запись →' : 'Как было на самом деле →', 'nextStep()', act === undefined);
+  },
+  final: function () {
+    var rows = '', found = 0, fixed = 0, stepOf = [0, 1, -1, 2];
+    for (var k = 0; k < RECORDS.length; k++) {
+      var good = recOk(k), s = stepOf[k];
+      if (good) found++;
+      if (s >= 0) { var right = STEPS[s].options[state.acts[s]].level === 'ok'; if (right) fixed++; good = good && right; }
+      rows += '<div class="was"><div class="was__t">' + REAL[k] + '</div>' + mark(good ? 'ok' : 'bad') + '</div>';
+    }
+    var v = found === 4 && fixed === 3 ? 'Вы нашли все расхождения и исправили записи <b>так же, как команда</b>.'
+      : found === 4 ? 'Расхождения вы <b>нашли все</b>, но не все записи исправили так, как команда. Они отмечены крестиком.'
+      : fixed === 3 ? 'Исправляете записи вы <b>верно</b>, но при сверке ошиблись там, где стоит крестик.'
+      : 'Там, где стоит крестик, вы ошиблись при сверке или при исправлении.';
+    return '<h2 class="section-title">Как было на самом деле</h2><div class="divider"></div>'
+      + '<p class="sum-verdict">Команда исправила три записи из четырёх. Исходные данные при этом сохранили.</p>' + rows
+      + '<p class="sum-verdict mt-sm">' + v + '</p>'
+      + '<p class="sum-verdict mt-sm">После сверки приёмку площадки ждут в конце недели 10, а не 9. Дата фестиваля не изменилась: до него остаётся достаточный запас времени.</p>'
+      + '<div class="legend-box">Когда решение принято, проверьте <strong>все записи с тем же кодом работ</strong>. Обновите действующие данные, сохраните исходные и укажите, на каком решении основана правка.</div>' + restartBtn();
+  }
+};
+
+function tapRec(k) { if (state.checked) state.open = k; else state.sel[k] = !state.sel[k]; render(false); }
+
+/* После проверки сразу открываем разбор первой ошибки, а если ошибок нет — первой записи */
+function check() {
+  state.checked = true; state.open = 0;
+  for (var k = RECORDS.length - 1; k >= 0; k--) if (!recOk(k)) state.open = k;
+  render(false);
+}
+
+function pick(k) { if (state.acts[state.s] !== undefined) return; state.acts[state.s] = k; render(false); }
+
+function nextStep() { if (state.s < 2) { state.s++; render(true); } else go('final'); }
+
+reset();
+render(true);
+</script>
+</body>
+</html>
